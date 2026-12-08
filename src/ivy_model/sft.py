@@ -95,6 +95,7 @@ def main() -> None:
     ap.add_argument("--accum", type=int, default=4)
     ap.add_argument("--max-len", type=int, default=1024)
     ap.add_argument("--seed", type=int, default=1234)
+    ap.add_argument("--grad-ckpt", action="store_true", help="gradient checkpointing per block (for the 1.5B model)")
     a = ap.parse_args()
 
     cfg = ModelConfig.load(a.config)
@@ -107,10 +108,11 @@ def main() -> None:
     nval = max(1, len(ex) // 50)
     val, train = ex[:nval], ex[nval:]
     model = IvyLM(cfg).to(device)
-    ck = torch.load(a.init, map_location="cpu", weights_only=False)
+    ck = torch.load(a.init, map_location="cpu", mmap=True, weights_only=False)  # mmap: optimizer state is never read
     if ck["cfg_digest"] != cfg.digest():
         raise SystemExit("checkpoint/config mismatch")
     model.load_state_dict(ck["model"])
+    model.grad_checkpointing = a.grad_ckpt
     model.train()
     opt = make_optimizer(model, a.lr, wd=0.0)
     steps_per_epoch = math.ceil(len(train) / (a.bsz * a.accum))

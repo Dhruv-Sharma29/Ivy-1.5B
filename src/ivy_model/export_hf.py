@@ -62,7 +62,7 @@ def main() -> None:
     a = ap.parse_args()
     cfg = ModelConfig.load(a.config)
     model = IvyLM(cfg)
-    ck = torch.load(a.ckpt, map_location="cpu", weights_only=False)
+    ck = torch.load(a.ckpt, map_location="cpu", mmap=True, weights_only=False)
     if ck["cfg_digest"] != cfg.digest():
         raise SystemExit("checkpoint/config mismatch")
     model.load_state_dict(ck["model"])

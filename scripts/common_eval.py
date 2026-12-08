@@ -52,7 +52,7 @@ def main() -> None:
     for cfg_path, ckpt in zip(a.pairs[::2], a.pairs[1::2]):
         cfg = ModelConfig.load(cfg_path)
         model = IvyLM(cfg)
-        ck = torch.load(ckpt, map_location="cpu", weights_only=False)
+        ck = torch.load(ckpt, map_location="cpu", mmap=True, weights_only=False)
         model.load_state_dict(ck["model"])
         model = model.to(device).eval()
         row = {"ckpt": ckpt, "model": cfg.name, "params": model.num_params(), "tokens_seen": ck.get("tokens_seen"),

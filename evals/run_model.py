@@ -51,7 +51,7 @@ def main() -> None:
     cfg = ModelConfig.load(a.config)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = IvyLM(cfg)
-    ck = torch.load(a.ckpt, map_location="cpu", weights_only=False)
+    ck = torch.load(a.ckpt, map_location="cpu", mmap=True, weights_only=False)
     model.load_state_dict(ck["model"])
     model = model.to(device).eval()
     tok = Tokenizer.from_file(a.tokenizer)
