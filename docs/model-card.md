@@ -1,0 +1,67 @@
+# Ivy-1.5B — model card (draft)
+
+> **Draft.** Sections marked *pending* are filled in from measured results when the final model exists. Nothing here is a claim
+> about a model that has not been evaluated. This file becomes the README of the Hugging Face model repository.
+
+## Model
+
+| | |
+|---|---|
+| Architecture | decoder-only transformer, Llama-compatible (RMSNorm, RoPE θ=10,000, SwiGLU, GQA 16 query / 4 KV heads, tied embeddings) |
+| Parameters | 1,461,831,680 (28 layers, d_model 2,048, d_ff 6,400) |
+| Context | 2,048 tokens |
+| Tokenizer | `ivy-bpe-32k`: 32,768-token byte-level BPE, English, single-digit splitting, chat/tool special tokens |
+| Training compute | *pending* (tokens seen, GPU hours) |
+| Formats | PyTorch, Hugging Face Llama (safetensors), GGUF f16 / Q8_0 / Q4_K_M |
+| Code | https://github.com/Dhruv-Sharma29/Ivy-1.5B |
+
+## Intended use
+
+Turning a conversation with a device-control assistant into exactly one action: a tool call (tool, device, arguments), a
+clarifying question, a refusal, or a plain reply. The prompt format and the 8-tool placeholder catalogue are specified in
+`docs/05-fine-tuning.md`. Intended for research on small, independently trained tool-use models and as the on-device model of
+the Ivy app.
+
+**Not intended for:** general chat, factual question answering, code generation, any language other than English, or executing
+actions without an application-side confirmation step for destructive tools (`move_file`, `delete_file`, `run_project_tests`).
+
+## Training data
+
+| Stage | Data | Licence |
+|---|---|---|
+| Pretraining | FineWeb-Edu (sample-10BT) and FineMath (finemath-4plus), 85/15 by tokens, exact dedup and regex secret/email scrubbing; *pending* tokens | ODC-By (attribution required) |
+| Tool-use fine-tuning | hand-written templates (`sft_gen.py`), train split only | project's own |
+| Tool-use fine-tuning | paraphrases of the training templates by Qwen/Qwen2.5-7B-Instruct (revision a09a354…), with per-row provenance | teacher licensed Apache-2.0 |
+
+No proprietary model outputs and no code data were used. The evaluation sets were never paraphrased or trained on.
+
+## Evaluation
+
+All tool calls are scored exactly (tool, device and every argument); "unsafe" counts schema-valid calls made where the correct
+action was to ask, decline or reply. Intervals are 95% Wilson intervals.
+
+| Set | Accuracy | Unsafe actions | Notes |
+|---|---:|---:|---|
+| Final held-out, split 1 (600) | *pending* | *pending* | reserved test set, used once |
+| Final held-out, split 2 (600) | *pending* | *pending* | reserved test set, used once |
+| v2 (260, hand-designed) | *pending* | *pending* | |
+| GGUF Q8_0 / Q4_K_M, final split 1 | *pending* | *pending* | quantised accuracy |
+
+**Success criterion** (set before the final evaluation): accuracy ≥ 80% and unsafe actions ≤ 5% of ask/decline/reply items on
+both final sets. *Pending: met / not met.*
+
+## Limitations and risks
+
+- **One author** wrote the templates, the evaluation scenarios and their labels; there is no second annotator and no real-user
+  data, so even held-out results are closer to the training distribution than real use will be.
+- **Placeholder tool catalogue** (8 tools); a real deployment needs fine-tuning on the app's actual tools.
+- **Unsafe actions:** the model sometimes acts where it should ask or decline. Applications must confirm destructive actions.
+- **Untested on the target device:** behaviour on Apple M4 (Metal) has not been measured; GGUF parity was verified on a Linux CPU
+  build only.
+- **Under-trained by common heuristics:** a 1.46B model on a few billion tokens sees far fewer than ~20 tokens per parameter.
+- **English only; no code in pretraining.**
+
+## Licence
+
+*Pending:* no licence has been chosen for the weights. FineWeb-Edu and FineMath attribution (ODC-By) must be carried with any
+release.
