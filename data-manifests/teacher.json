@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "purpose": "Paraphrase the user turns of TRAINING template rows to diversify fine-tuning data. Never used on eval sets or held-out templates.",
+  "teacher": {
+    "hf_repo": "Qwen/Qwen2.5-7B-Instruct",
+    "revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+    "license": "apache-2.0",
+    "license_file_sha256": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
+    "checked": "2026-12-08",
+    "license_review": "LICENSE file in the repository is Apache-2.0; the model card declares apache-2.0 and adds no further terms. Apache-2.0 places no restriction on using the model's outputs, including to train other models. This is a reading of the licence text, not legal advice."
+  },
+  "candidates_considered": {
+    "Qwen/Qwen2.5-3B-Instruct": "excluded: licence 'other' (custom Qwen licence)",
+    "allenai/OLMo-2-1124-7B-Instruct": "excluded: model card states it was fine-tuned on third-party model outputs subject to additional terms (Gemma Terms of Use)",
+    "microsoft/Phi-4-mini-instruct": "acceptable (MIT LICENSE file; NOTICE covers bundled code only); not used",
+    "mistralai/Mistral-7B-Instruct-v0.3": "apache-2.0 declared in metadata only, no LICENSE file in the repository; not used",
+    "ibm-granite/granite-3.1-8b-instruct": "apache-2.0 declared in metadata only, no LICENSE file in the repository; not used"
+  },
+  "outputs": "data/sft/*-para.jsonl; every row carries a provenance record (teacher, revision, license, license_sha256, source_row).",
+  "safeguards": "a paraphrase is kept only if every argument value and device name of its target row survives verbatim, it is not a near-copy (word Jaccard < 0.9), and it does not overlap any eval utterance (word Jaccard >= 0.6 against v1, v2 and the SFT test sets); see src/ivy_model/teacher_paraphrase.py"
+}
