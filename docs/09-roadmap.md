@@ -27,8 +27,8 @@ Where the project stands, what is undecided, and what must happen before any pub
    on 40M and 300M will show whether data, not size, closes the gap.
 4. **On-device testing:** no M4 available; quantised accuracy is measured on this machine instead.
 
-Still open: **code data** (The Stack v2 needs gated access set up by the project owner) and the **licence** for the code and
-weights.
+Still open: **code data** (The Stack v2 needs gated access set up by the project owner) and the **licence for the weights**,
+to be chosen at release. The code, tokenizer and evaluation sets are licensed Apache-2.0 (`LICENSE`).
 
 ## Next experiments
 

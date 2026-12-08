@@ -87,6 +87,8 @@ have 0 overlaps at Jaccard 0.6.
 - FineWeb-Edu and FineMath are ODC-By (attribution and notice required). This was read from the dataset cards, not a legal
   review; the terms of the underlying Common Crawl pages have not been reviewed.
 - The Stack v2 would need per-file licence filtering to a permissive allowlist, opt-out handling and attribution records.
-- Tool-use training data is generated from hand-written templates. No teacher model is used. If one is added, it must have a
-  permissive licence that allows training other models, and every example must record the teacher name, version and licence.
+- Tool-use training data is generated from hand-written templates, plus paraphrases of the training templates by
+  Qwen/Qwen2.5-7B-Instruct, chosen because its licence (Apache-2.0, licence file verified) places no restriction on training
+  other models. Every generated example records the teacher name, revision, licence and licence-file hash
+  ([`data-manifests/teacher.json`](../data-manifests/teacher.json)).
 - Every `reviewed` flag in `sources.json` is still `false`. See the release checklist in the [Roadmap](09-roadmap.md).

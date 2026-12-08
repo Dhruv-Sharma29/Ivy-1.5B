@@ -191,8 +191,10 @@ Start at [`docs/README.md`](docs/README.md) for the reading order. Highlights:
 
 Pretraining text comes from [FineWeb-Edu](https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu) and
 [FineMath](https://huggingface.co/datasets/HuggingFaceTB/finemath), both released under ODC-By (attribution required). Tool-use
-training data is generated from hand-written templates (`src/ivy_model/sft_gen.py`); no teacher model or third-party model output
-is used.
+training data is generated from hand-written templates (`src/ivy_model/sft_gen.py`), extended with paraphrases of the training
+templates by the open-weight model Qwen2.5-7B-Instruct (Apache-2.0, licence verified; every generated row records its
+provenance, see [`data-manifests/teacher.json`](data-manifests/teacher.json)). No proprietary model output is used, and the
+evaluation sets are never paraphrased.
 
 The code, tokenizer and evaluation sets in this repository are licensed under the [Apache License 2.0](LICENSE). The licence for
 any future weights will be chosen at release and stated in the model card. The pretraining datasets keep their own ODC-By terms.
