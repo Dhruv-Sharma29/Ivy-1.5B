@@ -86,3 +86,18 @@ def test_configure_runtime_returns_amp_flag_and_validates():
         configure_runtime(m, "fp8", 0)
     with pytest.raises(ValueError):
         m.set_attn_block_size(-1)
+
+
+def test_wsd_schedule_is_flat_then_decays_to_the_floor_and_cosine_is_unchanged():
+    from ivy_model.train import lr_at
+    peak, total, warm = 1e-3, 1000, 100
+    assert lr_at(50, total, peak, warm, schedule="wsd") == lr_at(50, total, peak, warm)  # same warmup
+    assert lr_at(500, total, peak, warm, schedule="wsd") == peak                          # stable phase
+    assert lr_at(799, total, peak, warm, schedule="wsd") == peak                          # decay starts at 80%
+    assert lr_at(900, total, peak, warm, schedule="wsd") < peak
+    assert abs(lr_at(1000, total, peak, warm, schedule="wsd") - 0.1 * peak) < 1e-12        # ends at the floor
+    assert abs(lr_at(1000, total, peak, warm) - 0.1 * peak) < 1e-12                        # cosine still ends at the floor
+    # shortening a wsd run before its decay: the decay simply starts earlier
+    assert lr_at(700, 800, peak, warm, schedule="wsd") < peak == lr_at(700, total, peak, warm, schedule="wsd")
+    with pytest.raises(ValueError):
+        lr_at(500, total, peak, warm, schedule="linear")

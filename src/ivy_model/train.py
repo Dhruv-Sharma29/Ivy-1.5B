@@ -42,10 +42,22 @@ def add_runtime_args(ap: argparse.ArgumentParser) -> None:
                          "flash kernel: 16%% slower on torch 2.13+cu130, where flash attention works")
 
 
-def lr_at(step: int, total: int, peak: float, warmup: int, floor_frac: float = 0.1) -> float:
+def lr_at(step: int, total: int, peak: float, warmup: int, floor_frac: float = 0.1, schedule: str = "cosine",
+          decay_frac: float = 0.2) -> float:
+    """Linear warmup, then "cosine": cosine decay to floor_frac * peak over the rest of the run; or "wsd" (warmup-stable-decay):
+    constant at peak, then the same cosine decay over the last decay_frac of `total`. With wsd, a run can be shortened before
+    its decay starts by resuming with a smaller --steps; the decay then begins earlier and the run still ends at the floor."""
     if step < warmup:
         return peak * (step + 1) / warmup
-    p = min(1.0, (step - warmup) / max(1, total - warmup))
+    if schedule == "cosine":
+        p = min(1.0, (step - warmup) / max(1, total - warmup))
+    elif schedule == "wsd":
+        start = max(warmup, total - round(decay_frac * total))
+        if step < start:
+            return peak
+        p = min(1.0, (step - start) / max(1, total - start))
+    else:
+        raise ValueError(f"unknown schedule {schedule!r}")
     return peak * (floor_frac + (1 - floor_frac) * 0.5 * (1 + math.cos(math.pi * p)))
 
 
@@ -119,13 +131,13 @@ def evaluate(model, shard: "TokenShard", *, n_batches: int, bsz: int, device, am
     return total / n_batches
 
 
-def train_steps(model, opt, data, cfg, *, start_step, end_step, total_steps, peak_lr, warmup,
+def train_steps(model, opt, data, cfg, *, start_step, end_step, total_steps, peak_lr, warmup, schedule="cosine", decay_frac=0.2,
                 micro_bsz, accum, seed, device, tokens_seen=0, clip=1.0, amp=True, log=print, history=None):
     losses = []
     model.train()
     for step in range(start_step, end_step):
         for g in opt.param_groups:
-            g["lr"] = lr_at(step, total_steps, peak_lr, warmup)
+            g["lr"] = lr_at(step, total_steps, peak_lr, warmup, schedule=schedule, decay_frac=decay_frac)
         opt.zero_grad(set_to_none=True)
         total = 0.0
         for m in range(accum):
@@ -155,6 +167,8 @@ def main() -> None:
     ap.add_argument("--steps", type=int, required=True)
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--warmup", type=int, default=100)
+    ap.add_argument("--schedule", choices=["cosine", "wsd"], default="cosine", help="wsd = warmup-stable-decay (see lr_at)")
+    ap.add_argument("--decay-frac", type=float, default=0.2, help="wsd only: share of --steps spent decaying")
     ap.add_argument("--micro-bsz", type=int, default=8)
     ap.add_argument("--accum", type=int, default=4)
     ap.add_argument("--seq-len", type=int, default=2048)
@@ -207,7 +221,8 @@ def main() -> None:
         end = min(a.steps, step + a.ckpt_every)
         hist: list[dict] = []
         _, tokens = train_steps(model, opt, data, cfg, start_step=step, end_step=end, total_steps=a.steps,
-                                peak_lr=a.lr, warmup=a.warmup, micro_bsz=a.micro_bsz, accum=a.accum,
+                                peak_lr=a.lr, warmup=a.warmup, schedule=a.schedule, decay_frac=a.decay_frac,
+                                micro_bsz=a.micro_bsz, accum=a.accum,
                                 seed=a.seed, device=device, tokens_seen=tokens, amp=amp, history=hist,
                                 log=lambda m: print(m, flush=True))
         for h in hist:
