@@ -476,10 +476,13 @@ def user_seq(msgs: list[dict]) -> str:
 
 
 def generate(n: int, seed: int, max_jaccard: float = 0.6, split: str = "all", exclude: set[str] | None = None,
-             salt: str = "") -> tuple[list[dict], dict]:
+             salt: str = "", only: list[str] | None = None) -> tuple[list[dict], dict]:
     """exclude: user_seq() keys of a training file; rows whose whole user-turn sequence was seen there are dropped."""
     g = Gen(seed, split, salt)
-    names, weights = zip(*WEIGHTS)
+    pool = [(k, w) for k, w in WEIGHTS if not only or k in only]
+    if not pool:
+        raise ValueError(f"--only matched no builder: {only}")
+    names, weights = zip(*pool)
     evals = load_ivy_eval_utterances()
     seen, rows, stats = set(), [], Counter()
     attempts = 0
@@ -516,13 +519,14 @@ def main() -> None:
     ap.add_argument("--max-jaccard", type=float, default=0.6)
     ap.add_argument("--split", choices=["all", "train", "heldout"], default="all")
     ap.add_argument("--split-salt", default="", help="hash salt for the train/heldout split; '' = the original v1 split")
+    ap.add_argument("--only", help="comma-separated builder names (e.g. ex_unique_capability,ex_ask_device) to generate only those kinds")
     ap.add_argument("--exclude", help="training jsonl; drop rows whose user-turn sequence appears in it (for test sets)")
     ap.add_argument("--as-scenarios", metavar="ID_PREFIX", help="write evals/score.py scenarios instead of training rows")
     a = ap.parse_args()
     excl = None
     if a.exclude:
         excl = {user_seq(json.loads(l)["messages"]) for l in Path(a.exclude).read_text().splitlines() if l.strip()}
-    rows, stats = generate(a.n, a.seed, a.max_jaccard, a.split, excl, a.split_salt)
+    rows, stats = generate(a.n, a.seed, a.max_jaccard, a.split, excl, a.split_salt, a.only.split(",") if a.only else None)
     if a.as_scenarios:
         rows = [as_scenario(i, r, a.as_scenarios) for i, r in enumerate(rows)]
     out = Path(a.out)

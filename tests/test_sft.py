@@ -94,3 +94,11 @@ def test_split_salt_gives_an_independent_split_and_default_is_unchanged():
     assert sft_gen.split_pool(sft_gen.APPS, "heldout", salt="") == base
     other = sft_gen.split_pool(sft_gen.APPS, "heldout", salt="s2")
     assert other != base and 0.15 < len(other) / len(sft_gen.APPS) < 0.45
+
+
+def test_only_restricts_builders_and_default_output_is_unchanged():
+    rows, _ = sft_gen.generate(60, 11, split="train", only=["ex_unique_capability", "ex_ask_device"])
+    assert {r["kind"] for r in rows} <= {"unique_capability", "ask_device"} and len(rows) == 60
+    a, _ = sft_gen.generate(50, 5)
+    b, _ = sft_gen.generate(50, 5, only=None)
+    assert a == b
