@@ -2,8 +2,8 @@
 
     python scripts/make_readme_figures.py      # needs matplotlib; reads reports/ and checkpoints/*/score_*.json
 
-Figures: seen-vs-unseen tool-use accuracy, loss vs training compute, and 40M-vs-300M held-out accuracy across recipes and template
-splits. Colours: a colour-blind-validated categorical order (blue, orange), stepped separately for the light and dark surfaces.
+Figures: seen-vs-unseen tool-use accuracy, loss vs training compute, and held-out accuracy of 40M and 300M bases on two template
+splits. Colours: a colour-blind-validated categorical order (blue, orange, aqua), stepped separately for the light and dark surfaces.
 """
 from __future__ import annotations
 
@@ -19,9 +19,9 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs" / "assets"
 THEMES = {
     "light": {"surface": "#fcfcfb", "ink": "#0b0b0b", "ink2": "#52514e", "muted": "#8a8984", "grid": "#e8e7e3",
-              "c1": "#2a78d6", "c2": "#eb6834"},
+              "c1": "#2a78d6", "c2": "#eb6834", "c3": "#1baf7a"},
     "dark": {"surface": "#1a1a19", "ink": "#f0efec", "ink2": "#c3c2b7", "muted": "#8a8984", "grid": "#33332f",
-             "c1": "#3987e5", "c2": "#d95926"},
+             "c1": "#3987e5", "c2": "#d95926", "c3": "#199e70"},
 }
 
 
@@ -41,7 +41,7 @@ def style(t: dict) -> None:
 
 def bars(ax, t, groups, series, ylabel):
     """groups: x labels; series: [(label, colour, [(acc, lo, hi), ...])]; grouped bars with CI whiskers and value labels."""
-    w = 0.38
+    w = 0.8 / len(series) - 0.02
     for j, (lab, col, vals) in enumerate(series):
         for i, (acc, lo, hi) in enumerate(vals):
             if acc is None:
@@ -70,7 +70,8 @@ def seen_vs_unseen(t):
 
 def loss_vs_compute(t):
     rows = [json.loads(l) for l in (ROOT / "reports" / "common-eval-v2.jsonl").read_text().splitlines() if l.strip()]
-    keep = ("ivy-40m-lr-2.4e-3-100M", "ivy-40m-scale-300M-lr-2.4e-3", "ivy-40m-scale-1000M-lr-2.4e-3", "ivy-300m-scale-300M-lr-1.2e-3")
+    keep = ("ivy-40m-lr-2.4e-3-100M", "ivy-40m-scale-300M-lr-2.4e-3", "ivy-40m-scale-1000M-lr-2.4e-3", "ivy-300m-scale-300M-lr-1.2e-3",
+            "ivy-300m-scale-1000M-lr-1.2e-3")
     rows = [r for r in rows if r["ckpt"].split("/")[1] in keep]  # runs trained on mix-v1 (the 300M@98M runs used mix-v0)
     fig, ax = plt.subplots(figsize=(10, 4.6))
     for model, col in [("ivy-40m", t["c1"]), ("ivy-300m", t["c2"])]:
@@ -83,20 +84,21 @@ def loss_vs_compute(t):
     ax.set_xlim(right=max(6 * r["params"] * r["tokens_seen"] for r in rows) * 5)
     ax.set_xlabel("training compute, FLOPs (6 · parameters · tokens, log scale)")
     ax.set_ylabel("validation loss (nats)")
-    ax.set_title("More data beats more parameters at this budget")
+    ax.set_title("40M on 1B tokens beats 300M on 300M tokens with half the compute")
     ax.legend(loc="upper right", fontsize=10)
     return fig
 
 
 def split_sensitivity(t):
-    conds = [("split 1\n3 epochs", "sft-40m-1b-v1train", "sft-300m-300m-v1train", "sft_heldout"),
-             ("split 1\n1 epoch", "sft-40m-1b-v1train-1ep", "sft-300m-300m-v1train-1ep", "sft_heldout"),
-             ("split 2 (independent)\n1 epoch", "sft-40m-1b-s2-1ep", "sft-300m-300m-s2-1ep", "sft_heldout_s2")]
-    get = lambda i: [(score(c[i], c[3])["accuracy"], *score(c[i], c[3])["accuracy_95ci"]) for c in conds]
+    splits = [("split 1 (original)", "sft_heldout", "v1train"), ("split 2 (independent)", "sft_heldout_s2", "s2")]
+    models = [("40M, 1B tokens", t["c1"], "sft-40m-1b-{}-1ep"), ("300M, 300M tokens", t["c2"], "sft-300m-300m-{}-1ep"),
+              ("300M, 1B tokens", t["c3"], "sft-300m-1b-{}-1ep")]
+    series = [(lab, col, [(score(pat.format(tag), s)["accuracy"], *score(pat.format(tag), s)["accuracy_95ci"]) for _, s, tag in splits])
+              for lab, col, pat in models]
     fig, ax = plt.subplots(figsize=(10, 4.6))
-    bars(ax, t, [c[0] for c in conds], [("40M", t["c1"], get(1)), ("300M", t["c2"], get(2))], "held-out accuracy (%), 95% CI")
-    ax.set_title("On unseen phrasings, the 300M model never beats the 40M one", pad=30)
-    ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncol=2, fontsize=10)
+    bars(ax, t, [sp[0] for sp in splits], series, "held-out accuracy (%), 95% CI")
+    ax.set_title("A better-trained 300M base transfers better, but only ties 40M at equal data", pad=30)
+    ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncol=3, fontsize=10)
     return fig
 
 

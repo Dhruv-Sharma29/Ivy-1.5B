@@ -62,19 +62,19 @@ Three model configurations: **40.9M**, **307.3M** and **1.46B** parameters, all 
 | Question | Finding |
 |---|---|
 | Best peak learning rate | 2.4e-3 at 40M, 1.2e-3 at 300M, both inside the tested range; seed noise ≈ 0.004 nats |
-| More parameters or more data? | 40M on 1B tokens (loss 3.197) beats 300M on 300M tokens (3.275) at about half the compute |
+| More parameters or more data? | 40M on 1B tokens (loss 3.197) beats 300M on 300M tokens (3.275) at about half the compute; 300M on 1B tokens reaches 2.947 |
 | Does tool-use fine-tuning generalise? | **Not yet.** ~92% on familiar phrasings, **45–57% on held-out phrasings** |
-| Does a bigger model generalise better? | **No evidence yet.** On unseen phrasings 300M never beats 40M; other metrics flip between template splits |
+| Does a bigger model generalise better? | **Base quality does; size barely.** A 300M base on 1B tokens transfers better than on 300M tokens (both splits, p ≤ 0.001), but at equal data it only ties 40M (59 vs 57%, 56 vs 55%) at 7.5× the compute |
 | How long to fine-tune? | 1 epoch beats 3 at 300M (53.0% vs 45.3% held-out, p < 0.0001); fine-tuning loss cannot show this |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/loss-vs-compute-dark.png">
-  <img alt="Line chart of validation loss against training compute: a 40M model trained on 1B tokens reaches 3.197, below a 300M model trained on 300M tokens at 3.275, with about half the compute." src="docs/assets/loss-vs-compute-light.png" width="860">
+  <img alt="Line chart of validation loss against training compute: a 40M model trained on 1B tokens reaches 3.197, below a 300M model trained on 300M tokens at 3.275, with about half the compute; the 300M model trained on 1B tokens reaches 2.947." src="docs/assets/loss-vs-compute-light.png" width="860">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/split-sensitivity-dark.png">
-  <img alt="Bar chart of held-out accuracy for 40M and 300M models across three conditions: split 1 with 3 epochs (56% vs 45%), split 1 with 1 epoch (57% vs 53%), and an independent split 2 with 1 epoch (55% vs 45%)." src="docs/assets/split-sensitivity-light.png" width="860">
+  <img alt="Bar chart of held-out accuracy on two template splits for three bases after 1-epoch fine-tuning: 40M on 1B tokens 57% and 55%, 300M on 300M tokens 53% and 45%, 300M on 1B tokens 59% and 56%." src="docs/assets/split-sensitivity-light.png" width="860">
 </picture>
 
 Tables, intervals, paired tests and caveats: [07 — Results](docs/07-results.md). The
@@ -138,8 +138,8 @@ on 2.47M tokens.
 ## What not to trust yet
 
 - **Absolute tool-use scores.** One author wrote templates, evals and labels; there is no second annotator and no real-user data.
-- **The 300M model as a size data point.** Its base saw ~1 token per parameter and is a weaker language model than the 40M base
-  trained on 1B tokens. A 300M base on 1B tokens is training now.
+- **Size comparisons beyond 300M.** The only equal-data size comparison is 40M vs 300M at 1B tokens (3 tokens per parameter for
+  300M), on two template splits; nothing here measures 1.5B.
 - **Single-split comparisons**, including any in this repository's history. Results move more with the template split than with
   model size.
 - **The scaling projection** in [`reports/scaling-fit-rough.json`](reports/scaling-fit-rough.json). It extrapolates far beyond
