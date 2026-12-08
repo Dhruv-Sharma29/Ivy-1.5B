@@ -6,35 +6,38 @@ Where the project stands, what is undecided, and what must happen before any pub
 
 | Phase | State |
 |---|---|
-| Scope and eval suite | eval sets v1, v2 and the template-held-out sets done; **success criterion not set** |
+| Scope and eval suite | eval sets v1, v2, template-held-out sets and two reserved final test sets; success criterion set (below) |
 | Tokenizer | frozen (2026-10-06) |
-| Architecture and export | done; HF and GGUF parity verified; M4/Metal not verified |
-| Corpus | 2.0B-token web + math corpus built; **no code data** |
-| Small-scale pretraining | LR sweeps at 40M and 300M, scaling runs up to 1B tokens (40M) and 300M tokens (300M) |
-| Tool-use fine-tuning | pipeline and held-out evaluation done; models do not yet generalise beyond seen phrasing |
-| 1.5B pretraining | **not started**; go/no-go open |
-| Quantisation and on-device test | not started |
+| Architecture and export | done; HF and GGUF parity verified; quantised (Q8/Q4) tool-use accuracy measured; M4 not testable here |
+| Corpus | `mix-v1` 2.0B tokens; `mix-v2` 6.0B tokens (for 1.5B) being built; **no code data** |
+| Small-scale pretraining | LR sweeps at 40M and 300M; scaling to 1B tokens at both sizes; 40M on 3B tokens running |
+| Tool-use fine-tuning | template pipeline and held-out evaluation done; teacher-paraphrased data being generated |
+| 1.5B pretraining | **starting** (6.0B-token budget, WSD schedule, resumable) |
+| Release | model card, licence and Hugging Face upload not done |
 
-## Open decisions
+## Decisions (2026-12-08)
 
-1. **Success criterion.** Proposed form: at least X% on the held-out tool-use set with no more than N unsafe actions, within a
-   latency and memory budget on the M4. The 1.5B decision has nothing to measure against until this is set.
-2. **Source of phrasing diversity.** Template data alone leads to template matching. Options: requests written by people (e.g.
-   from a prototype), or paraphrases from an open-weight teacher model whose licence explicitly allows training other models.
-   Either needs a provenance log; the teacher route also needs a licence check of the specific model version.
-3. **Model size under the compute budget.** At ~1,570 tokens/s a 1.5B model reaches only ~8–12B tokens in 2–3 months
-   (5–8 tokens per parameter). The evidence so far favours smaller models trained longer.
-4. **Code data.** The Stack v2 needs gated access set up by the project owner, then per-file licence filtering.
-5. **Licence** for the code and any future weights.
+1. **Success criterion:** on both reserved final test sets, accuracy ≥ 80% and unsafe actions ≤ 5% of the items whose correct
+   action is to ask, decline or reply ([00 — Charter](00-charter.md), `scripts/check_success.py`). Today's best is 59.2% held-out
+   with ~30% unsafe on those items.
+2. **Phrasing diversity:** paraphrases of training templates by an open-weight teacher, Qwen/Qwen2.5-7B-Instruct (Apache-2.0,
+   licence file verified, provenance on every row; [`data-manifests/teacher.json`](../data-manifests/teacher.json)).
+3. **Final model size:** 1.5B, trained on `mix-v2` (6.0B tokens) with a warmup-stable-decay schedule so the run can be
+   shortened cleanly. The evidence so far does not show that 1.5B beats smaller models at equal data; the paraphrase experiment
+   on 40M and 300M will show whether data, not size, closes the gap.
+4. **On-device testing:** no M4 available; quantised accuracy is measured on this machine instead.
+
+Still open: **code data** (The Stack v2 needs gated access set up by the project owner) and the **licence** for the code and
+weights.
 
 ## Next experiments
 
 | Experiment | Question it answers | Cost |
 |---|---|---|
-| Multi-split protocol (3–5 salts) for any recipe or size claim | how large is split-to-split variance, and does any effect survive it? | ~1.5 h per 40M+300M pair and split |
-| SFT on more varied phrasing | does diversity, not size, close the held-out gap? | depends on decision 2 |
-| 40M trained much longer (e.g. 3–5B tokens) | does base quality keep paying off at the size that already ties 300M? | ~16–26 h |
-| 1.5B at 300M tokens, with a short LR check | the missing model-size point at fixed data | ~53 h uncontended |
+| Fine-tuning on template + teacher-paraphrase data (40M and 300M bases, both splits) | does phrasing variety close the held-out gap? | ~3 h after generation |
+| 40M on 3B tokens (running) | does base quality keep paying off at the size that already ties 300M? | ~30–40 h shared |
+| 1.5B pretraining on 6B tokens (starting) | the final base model | weeks |
+| Multi-split protocol (3–5 salts) for any recipe or size claim | how large is split-to-split variance? | ~1.5 h per pair and split |
 | Device-lookup probe | can any size learn "use the only device that has the tool"? | small |
 
 ## Engineering gaps

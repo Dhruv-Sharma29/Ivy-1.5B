@@ -90,7 +90,33 @@ DATA=data/sft/v1-train.jsonl EVALS="$E" BSZ=8 ACCUM=8 PYTHONPATH=src sh scripts/
 
 Scores land in `checkpoints/sft-<name>/score_<set>.json`.
 
-## 5. Kaggle datasets and notebook
+## 5. Final model: corpus v2, teacher data, 1.5B, export, success check
+
+Every long job below runs under `scripts/memguard.py`, which stops it before the shared machine runs out of memory
+([04 — Pretraining](docs/04-pretraining.md#operating-on-a-shared-machine)).
+
+```bash
+PYTHONPATH=src sh scripts/build_corpus_v2.sh                 # 6.0B tokens -> data/tokens/mix-v2/ (~4 h, CPU)
+# teacher paraphrases of the training templates (~3 h per split on a shared GPU)
+for s in v1-train v1-train-s2; do
+  PYTHONPATH=src python3 scripts/memguard.py --min-avail-gb 24 -- .venv/bin/python -m ivy_model.teacher_paraphrase \
+      --data data/sft/$s.jsonl --out data/sft/$s-para.jsonl --variants 3 --batch 96
+done
+PYTHONPATH=src sh scripts/sft_para_experiment.sh             # template + paraphrase fine-tuning, 40M and 300M, both splits
+PYTHONPATH=src sh scripts/pretrain_1p5b.sh                   # 1.5B on mix-v2, WSD schedule; rerun to resume
+PYTHONPATH=src sh scripts/export_gguf.sh configs/ivy-1.5b.json CKPT NAME   # HF + GGUF f16/Q8_0/Q4_K_M
+```
+
+Final check, once per candidate, on the reserved test sets (never use them to choose recipes or checkpoints):
+
+```bash
+for s in final_heldout final_heldout_s2; do
+  PYTHONPATH=src .venv/bin/python evals/run_model.py --config CFG --ckpt CKPT --scenarios evals/$s.jsonl --out out_$s.jsonl
+done
+python3 scripts/check_success.py --outputs1 out_final_heldout.jsonl --outputs2 out_final_heldout_s2.jsonl
+```
+
+## 6. Kaggle datasets and notebook
 
 Published (private until made public): datasets
 [`dhruvsharma2905/ivy-experiments`](https://www.kaggle.com/datasets/dhruvsharma2905/ivy-experiments) (results) and

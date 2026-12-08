@@ -78,3 +78,30 @@ been used for decisions and count as development sets.
 `sh` reads scripts incrementally; rewriting one in place while a job executes it makes the job resume at a stale byte offset.
 *Changed:* scripts in use are replaced by writing a new file and renaming it (`mv`), which leaves the running shell on the old
 copy.
+
+## Teacher data and export
+
+**14. A declared licence tag is not the whole licence.**
+Five candidate teachers declared Apache-2.0 or MIT. Reading the model cards, one (OLMo-2-7B-Instruct) states it was fine-tuned on
+third-party model outputs "subject to additional terms", which rules it out under the project's permissive-only rule; two others
+have no licence file in the repository at all. *Changed:* the teacher choice records the licence-file hash and the reason each
+candidate was kept or excluded (`data-manifests/teacher.json`).
+
+**15. The paraphrase check validated the wrong row.**
+Many training rows share the same first user turn but differ in later turns and labels. The first version computed which values
+a paraphrase must keep from one row and attached the paraphrase to another, so a lower-cased message ("lunch with priya at 1")
+slipped through for a row whose label needs "Lunch with Priya at 1". Found by reading a sample. *Changed:* the target row is
+chosen first and the paraphrase is checked against it; a regression test covers the case.
+
+**16. Some template rows were internally inconsistent.**
+The same sample showed that tool-error examples generate the user's text and the earlier tool call's arguments independently,
+so the conversation history does not match the request. The labels are unaffected (the expected answer is a generic error
+reply), so the rows were kept, but the paraphrase check now also protects the arguments of earlier calls.
+
+**17. The GGUF converter needs `sentencepiece` for a BPE tokenizer.**
+`convert_hf_to_gguf.py` tries the SentencePiece path first and falls back to BPE only when the model file is missing, but crashes
+with a missing-module error before reaching that check. *Changed:* `sentencepiece` is pinned in `requirements.lock.txt`.
+
+**18. Memory, not compute, is what can take the shared machine down.**
+CPU and GPU share 119 GB with other users' jobs, and a teacher model loaded to the CPU first briefly needs twice its size.
+*Changed:* the teacher loads straight onto the GPU, and every long job runs under `scripts/memguard.py` with a per-job threshold.
