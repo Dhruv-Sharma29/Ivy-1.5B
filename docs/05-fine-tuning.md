@@ -98,6 +98,28 @@ $G --n 600 --seed 202 --split heldout --exclude data/sft/v1-train.jsonl --as-sce
 The held-out phrasings are clearly further from training: median best word-Jaccard to any training turn is 0.25, against 0.67 for
 the in-distribution set.
 
+## Teacher paraphrases
+
+Template data alone teaches template matching (see [07 — Results](07-results.md)). To add phrasing variety,
+[`teacher_paraphrase.py`](../src/ivy_model/teacher_paraphrase.py) rewrites the user turns of **training** rows with an open-weight
+teacher model:
+
+```bash
+PYTHONPATH=src python3 scripts/memguard.py --min-avail-gb 24 -- .venv/bin/python -m ivy_model.teacher_paraphrase \
+    --data data/sft/v1-train.jsonl --out data/sft/v1-train-para.jsonl --variants 3 --batch 96
+cat data/sft/v1-train.jsonl data/sft/v1-train-para.jsonl > data/sft/v2-train.jsonl
+```
+
+- **Teacher:** Qwen/Qwen2.5-7B-Instruct at a pinned revision, chosen after reading each candidate's licence file and model card
+  ([`data-manifests/teacher.json`](../data-manifests/teacher.json)); one candidate was excluded because its card adds
+  third-party terms. Every generated row carries a `provenance` record (teacher, revision, licence, licence-file hash).
+- **Labels stay exact:** a paraphrase is kept only if every argument value and device name of its target row (including the
+  arguments of earlier tool calls in the conversation) survives verbatim. A rewrite that changes the request is dropped, never
+  relabelled.
+- **Eval sets stay teacher-free:** the teacher sees only training rows, and paraphrases overlapping any eval utterance (word
+  Jaccard ≥ 0.6 against v1, v2 and the SFT test sets) are dropped. About 78% of candidates are kept.
+- It needs ~17 GB of GPU memory and loads its weights straight onto the GPU; run it under `scripts/memguard.py`.
+
 ## Fine-tuning
 
 ```bash

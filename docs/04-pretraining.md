@@ -39,10 +39,13 @@ PYTHONPATH=src .venv/bin/python -u -m ivy_model.train --config configs/ivy-300m.
 | `--val-batches` | 32 | validation micro-batches per evaluation |
 | `--compile` | off | `torch.compile` each block (needs the CUDA 13 stack) |
 | `--grad-ckpt` | off | gradient checkpointing per block: less activation memory, ~20% slower |
+| `--schedule`, `--decay-frac` | cosine, 0.2 | `wsd` = warmup, constant LR, cosine decay over the last `decay-frac` of `--steps` |
 | `--precision`, `--attn-block` | bf16, 0 | legacy speed options; keep the defaults on the current stack |
 
-Choose `--steps` so the cosine schedule spans the whole run: a token budget needs its own run, not a checkpoint taken from the
-middle of a longer one.
+With the default cosine schedule, choose `--steps` so the schedule spans the whole run: a token budget needs its own run, not a
+checkpoint taken from the middle of a longer one. For open-ended runs (the 1.5B model) use `--schedule wsd`: the learning rate
+stays at its peak until the last `--decay-frac` of `--steps`, so a run can be shortened before its decay begins by resuming with a
+smaller `--steps`; the decay then starts earlier and the run still ends at the floor.
 
 ## Outputs
 
@@ -78,6 +81,10 @@ The four pretraining scripts skip runs that already have a `DONE` marker, so the
 
 ## Operating on a shared machine
 
-The GB10's 119 GB of memory is unified: GPU allocations count against system RAM. Before launching a job, check `free -g` and the
+The GB10's 119 GB of memory is unified: GPU allocations count against system RAM, and running out of it can take the whole
+machine down. Every long job therefore runs under [`scripts/memguard.py`](../scripts/memguard.py), which stops the job's process
+group when available memory falls below a per-job threshold (teacher generation 24 GB, corpus building 16 GB, fine-tuning 14 GB,
+pretraining 10 GB, so the least important job goes first). Training resumes from its last checkpoint;
+[`scripts/pretrain_1p5b.sh`](../scripts/pretrain_1p5b.sh) does so automatically once memory recovers. Before launching a job, check `free -g` and the
 running GPU processes. Prefer `--micro-bsz 4 --accum 8` at 300M (~13 GB instead of ~19 GB, same batch). The corpus build sets a
 `ulimit -v` cap so that a runaway job fails instead of pushing other users' processes out.
