@@ -98,9 +98,27 @@ training set and new 600-item held-out set). Held-out accuracy and unsafe action
 3. Consequence for method: any recipe or size comparison now needs several template splits, reporting the spread. Both held-out
    sets have been used for decisions and are development sets; final numbers need a fresh split.
 
+### 3.2 A better-trained 300M base
+
+The 300M model was retrained on 1B tokens (same recipe, only the token budget changed): common-eval loss 2.947, against 3.197 for
+40M on the same tokens and 3.275 for 300M on 300M tokens. Fine-tuned for 1 epoch on both template splits:
+
+| Base | Split 1 held-out | Split 2 held-out | v2 (split 1 / 2 data) | Unsafe (split 1 / 2) |
+|---|---:|---:|---:|---:|
+| 40M, 1B tokens | 56.7% | 54.8% | 62.7% / 56.5% | 76 / 52 |
+| 300M, 300M tokens | 53.0% | 45.3% | 60.8% / 63.5% | 51 / 65 |
+| **300M, 1B tokens** | **59.2%** | **55.8%** | 59.6% / 62.3% | 68 / 69 |
+
+1. **A better-trained base transfers better, on both splits**: 300M on 1B vs 300M tokens, 81 vs 44 items (p = 0.001) and 94 vs 31
+   (p < 1e-7). This is the first comparison in the project that replicates across independent splits.
+2. **At equal data, 300M only ties 40M** on held-out accuracy: 80 vs 65 items (p = 0.25) and 52 vs 46 (p = 0.61). It is slightly
+   ahead on both splits, not significantly, for 7.5× the training compute.
+3. **Unsafe actions stay split-dependent**: 25 vs 33 (p = 0.36) on split 1, but 29 vs 12 (p = 0.01) more for 300M on split 2.
+4. In-distribution accuracy rises to 96.0%, so the gap to held-out phrasings (55–59%) is unchanged in kind.
+
 ## What this means for the 1.5B decision
 
-Nothing measured so far shows that more parameters help on the task the product needs: at this base quality the 40M-vs-300M
-comparison is dominated by which templates were trained. The clearest bottleneck is the **diversity of fine-tuning data**, plus a
+Base-model quality matters for transfer, but parameter count at fixed data buys at most a few points: 300M on 1B tokens ties 40M
+on 1B tokens at 7.5× the compute. The clearest bottleneck is the **diversity of fine-tuning data**, plus a
 device-lookup skill no model has learned. The next informative experiments are listed in
 the [Roadmap](09-roadmap.md).

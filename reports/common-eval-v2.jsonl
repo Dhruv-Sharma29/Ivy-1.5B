@@ -4,3 +4,4 @@
 {"ckpt": "checkpoints/ivy-300m-scale-300M-lr-1.2e-3/latest.pt", "model": "ivy-300m", "params": 307270656, "tokens_seen": 300023808, "web": 3.4205, "math": 2.3729, "mix": 3.2752, "windows": 384, "seq_len": 2048, "seed": 20261023}
 {"ckpt": "checkpoints/ivy-300m-lr-1.2e-3/latest.pt", "model": "ivy-300m", "params": 307270656, "tokens_seen": 98304000, "web": 3.9291, "math": 2.8534, "mix": 3.7807, "windows": 384, "seq_len": 2048, "seed": 20261023}
 {"ckpt": "checkpoints/ivy-300m-rep-seed4321-lr-1.2e-3/latest.pt", "model": "ivy-300m", "params": 307270656, "tokens_seen": 98304000, "web": 3.9207, "math": 2.8416, "mix": 3.7723, "windows": 384, "seq_len": 2048, "seed": 20261023}
+{"ckpt": "checkpoints/ivy-300m-scale-1000M-lr-1.2e-3/latest.pt", "model": "ivy-300m", "params": 307270656, "tokens_seen": 1000013824, "web": 3.0917, "math": 2.047, "mix": 2.9474, "windows": 384, "seq_len": 2048, "seed": 20261023}

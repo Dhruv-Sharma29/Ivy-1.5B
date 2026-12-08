@@ -33,7 +33,7 @@ Where the project stands, what is undecided, and what must happen before any pub
 |---|---|---|
 | Multi-split protocol (3–5 salts) for any recipe or size claim | how large is split-to-split variance, and does any effect survive it? | ~1.5 h per 40M+300M pair and split |
 | SFT on more varied phrasing | does diversity, not size, close the held-out gap? | depends on decision 2 |
-| A better-trained 300M base (more tokens) | does base-model quality improve transfer? | ~5 h per 300M tokens |
+| 40M trained much longer (e.g. 3–5B tokens) | does base quality keep paying off at the size that already ties 300M? | ~16–26 h |
 | 1.5B at 300M tokens, with a short LR check | the missing model-size point at fixed data | ~53 h uncontended |
 | Device-lookup probe | can any size learn "use the only device that has the tool"? | small |
 

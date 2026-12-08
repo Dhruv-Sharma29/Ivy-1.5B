@@ -28,16 +28,16 @@ Most small "tool-calling" models are evaluated on phrasings close to their train
 built to catch that: tool calls are scored exactly (tool, device and every argument), acting when the model should have asked or
 declined is counted separately as an unsafe action, and a template-held-out split measures accuracy on phrasings the model has
 never seen. On that measure the current models reach about 92% on familiar phrasings and 45–57% on unseen ones. The gap, not the
-headline number, is the result: at this scale the bottleneck is the diversity of the fine-tuning data, and comparisons between a
-40M and a 300M model change sign depending on which templates were trained. Pretraining experiments point the same way on the
+headline number, is the result: at this scale the bottleneck is the diversity of the fine-tuning data. A better-trained base helps
+a few points on both template splits, but at equal data a 300M model only ties a 40M one. Pretraining experiments point the same way on the
 size question: a 40M model trained on 1B tokens beats a 300M model trained on 300M tokens at about half the compute.
 
 ## Status
 
 The pipeline runs end to end at 40M and 300M parameters: tokenizer (frozen), corpus (2.0B tokens), pretraining, tool-use
 fine-tuning, evaluation, and export to Hugging Face and GGUF with verified parity. The 1.5B run has not started; the decision
-depends on the success criterion and on the experiments in [09 — Roadmap](09-roadmap.md). A 300M model trained on 1B tokens is
-in progress, to test whether a better-trained base transfers better.
+depends on the success criterion and on the experiments in [09 — Roadmap](09-roadmap.md). A 300M base retrained on 1B tokens
+transfers better than the 300M-token one on both template splits, but only ties the 40M model trained on the same data.
 
 ## Conventions
 
