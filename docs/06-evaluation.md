@@ -37,7 +37,9 @@ python3 evals/baselines.py --scenarios evals/scenarios_v2.jsonl --details
 ```
 
 `run_model.py` has no KV cache, so generation is quadratic in length. That is fine for hundreds of scenarios (about 30 per
-minute at 300M on the shared GPU), not for interactive use.
+minute at 300M on the shared GPU), not for large models. For those, export the checkpoint (`python -m ivy_model.export_hf`) and
+use `evals/run_hf.py`, which decodes in batches with a KV cache: on the 40M model it matches `run_model.py` on 588 of 600 outputs
+(341 vs 340 correct) in under a minute. `evals/run_gguf.py` scores quantised GGUF files the same way through llama.cpp.
 
 ## Scoring rules
 
