@@ -6,6 +6,7 @@ runs/
 kaggle/ivy-experiments/
 kaggle/ivy-tool-use-sft/
 kaggle/*.zip
+kaggle/covers/
 *.pt
 *.pth
 *.ckpt
