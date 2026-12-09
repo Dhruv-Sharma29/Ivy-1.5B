@@ -134,22 +134,26 @@ row above:
 | templates | 56.7% / 34.7% | 54.8% / 22.8% | 59.2% / 31.1% | 55.8% / 30.3% |
 | + paraphrases (v2) | 62.2% / 22.4% | 56.3% / 22.4% | 58.7% / 27.9% | 56.5% / 16.2% |
 | + device rows (v3) | 62.2% / 22.8% | 57.0% / 19.3% | 62.3% / 21.9% | 54.7% / 25.9% |
-| + slot randomisation (v4) | **69.3%** (p = 0.0002) / 20.1% | **65.7%** (p = 3e-5) / 26.8% | | |
+| + slot randomisation (v4) | **69.3%** (p = 0.0002) / 20.1% | **65.7%** (p = 3e-5) / 26.8% | **77.7%** (p = 2e-14) / 23.3% | **70.8%** (p = 8e-15) / 31.1% |
 
 1. **Paraphrases mostly make the model safer, not more accurate.** Unsafe actions fall in most cells; accuracy gains are small
    and do not replicate across splits. Targeted categories respond (missing-argument questions 2 → 17 of 29 at 40M).
 2. **Paraphrases expose value recall.** At 300M, single-device calls drop with paraphrases (111 → 95 and 81 → 65). 25 of 28 and
    25 of 27 of the lost items are wrong arguments: the model writes a memorised training value instead of the one in the request
    ("tax" → "budget", "/var/log" → "/etc/log"). Paraphrases repeat the same small value pools, which rewards recall over copying.
-3. **Slot randomisation fixes value recall, on both splits.** With values that cannot be memorised, copying is the only strategy
-   that works: +7.1 and +8.7 points over v3 (+12.6 and +10.9 over templates only), mostly from single-device calls (105 → 123 of
-   159 and 71 → 95 of 143). On the harder conversational v2 set: 63.1% on both splits, against 58.1% for v3.
+3. **Slot randomisation fixes value recall, on both splits and both sizes.** With values that cannot be memorised, copying is the
+   only strategy that works: +7.1 and +8.7 points over v3 at 40M, and **+15.4 and +16.1 points at 300M**, the first result in
+   the project where the larger model gains clearly more from the same data. The gains come from single-device calls (300M:
+   100 → 139 of 159 and 63 → 107 of 143) and device lookup (29 → 48 of 53 and 16 → 28 of 45).
 4. **But it teaches a new shortcut.** Only rows whose answer has arguments were randomised, so an unfamiliar value came to predict
-   "make the call". The model stops asking which device to use (22 → 6 of 29 and 23 → 9 of 31) and, on split 2, unsafe actions
-   rise (19.3% → 26.8%, p = 0.014). The next variant, **v5**, also randomises paths and file names in the requests of rows that
-   should end in a question or a refusal (`slot_augment --user-values`).
+   "make the call". The model stops asking which device to use (40M: 22 → 6 of 29 and 23 → 9 of 31; 300M: 19 → 7 and 16 → 9)
+   and on split 2 unsafe actions rise at both sizes (p = 0.014 and 0.029). Vague requests become literal calls: "start something
+   for me" turns into `open_app(name="something")`; the template data holds only ~7 distinct missing-argument requests per
+   split, each repeated ~650 times.
 
-The v4 results at 300M and the v5 experiment are running; this section will be updated with them.
+Next variants: **v5** also randomises paths and file names in the requests of rows that should end in a question or a refusal
+(`slot_augment --user-values`); **v6** adds 2,700 teacher-written incomplete requests and cancellations per split
+(`ivy_model.teacher_policy`, labels checked by a second teacher pass). Both are running; this section will be updated.
 
 ## What this means for the 1.5B decision
 
