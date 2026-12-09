@@ -16,7 +16,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import resource
+import sys
 import time
 import unicodedata
 from pathlib import Path
@@ -184,3 +186,8 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+    # Everything is written and flushed by now. Exit without interpreter finalisation: a native extension's thread teardown
+    # can abort at shutdown (PyGILState_Release), which once turned a completed 6B-token build into a failed exit code.
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(0)
