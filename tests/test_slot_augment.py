@@ -49,3 +49,16 @@ def test_whole_token_replacement_and_rows_without_args():
     decline = {"kind": "decline", "devices": [], "messages": [{"role": "user", "content": "call Raj"}],
                "answer": {"action": "decline", "reason": "None of my tools can do that."}}
     assert SA.augment(decline, SLOTS) is None
+
+
+def test_user_values_randomise_rows_without_args():
+    row = {"kind": "ask_device", "devices": [{"id": "phone", "tools": ["delete_file"]}, {"id": "tablet", "tools": ["delete_file"]}],
+           "messages": [{"role": "user", "content": "delete ~/Documents/ticket_881.pdf and receipt.docx."}],
+           "answer": {"action": "ask_user", "question": "Which device: phone or tablet?"}}
+    assert SA.augment(row, SLOTS) is None  # default: only argument values, and an ask has none
+    new = SA.augment(row, SLOTS, user_values=True)
+    text = new["messages"][0]["content"]
+    assert "ticket_881" not in text and "receipt.docx" not in text and text.endswith(".")
+    assert text.startswith("delete ~/") and new["answer"] == row["answer"] and new["kind"] == "ask_device+slots"
+    plain = {**row, "messages": [{"role": "user", "content": "forget it and/or stop"}]}
+    assert SA.augment(plain, SLOTS, user_values=True) is None

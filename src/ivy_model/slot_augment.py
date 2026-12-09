@@ -8,7 +8,9 @@ RECALL values instead of COPYING them from the request; on held-out phrasing mos
 
 For each selected row, every string argument (of the answer and of earlier tool calls) that occurs in a user turn is replaced by
 a random value of the same shape (path, file name, app name, message, word), as a whole token, in every message, every call and
-the answer. The row is re-verified (every new value still occurs in a user turn, no old value remains anywhere); if that fails
+the answer. With --user-values, paths and file names found by shape in user turns are randomised too, so rows whose answer has
+no arguments (ask_device, decline, ...) also see unfamiliar values: without it, an unfamiliar value predicts "call, don't ask"
+(v4 lost most ask_device items on both splits). The row is re-verified (every new value still occurs in a user turn, no old value remains anywhere); if that fails
 the original row is kept. Words come from the frozen tokenizer's vocabulary, so values look like real English. Rows keep their
 provenance and get "+slots" appended to their kind.
 """
@@ -94,7 +96,11 @@ def _walk(obj, mapping):
     return obj
 
 
-def augment(row: dict, slots: Slots) -> dict | None:
+# path and file-name tokens in free text: "~/Documents/a.pdf", "/var/log", "receipt.docx" (trailing punctuation excluded)
+SHAPE = re.compile(r"(?<![\w~/.-])(~?/[\w.-]+(?:/[\w.-]+)*|[\w-]+(?:" + "|".join(re.escape(e) for e in EXTS) + r"))(?![\w/-])")
+
+
+def augment(row: dict, slots: Slots, user_values: bool = False) -> dict | None:
     """The row with its argument values randomised, or None if it has nothing to randomise or fails re-verification."""
     user_text = "\n".join(m["content"] for m in row["messages"] if m["role"] == "user")
     calls = [(row["answer"].get("tool"), row["answer"].get("args") or {})] + \
@@ -104,6 +110,11 @@ def augment(row: dict, slots: Slots) -> dict | None:
         for k, v in args.items():
             if isinstance(v, str) and len(v) >= 2 and v not in mapping and re.search(r"(?<![\w~/.-])" + re.escape(v) + r"(?![\w/-])", user_text):
                 mapping[v] = slots.like(v, k, tool)
+    if user_values:
+        for v in SHAPE.findall(user_text):
+            v = v.rstrip(".")
+            if len(v) >= 3 and v not in mapping and v != "~/":
+                mapping[v] = slots.like(v, "", None)
     if not mapping:
         return None
     new = {**row, "messages": _walk(row["messages"], mapping), "answer": _walk(row["answer"], mapping), "kind": row["kind"] + "+slots"}
@@ -121,6 +132,7 @@ def main() -> None:
     ap.add_argument("--out", required=True)
     ap.add_argument("--p", type=float, default=0.5, help="share of rows to randomise (the rest are kept as they are)")
     ap.add_argument("--seed", type=int, default=1234)
+    ap.add_argument("--user-values", action="store_true", help="also randomise paths/file names found in user turns (all row kinds)")
     a = ap.parse_args()
     from .cleaning import find_eval_overlap, words
     from .teacher_paraphrase import load_guard
@@ -140,7 +152,7 @@ def main() -> None:
                 continue
             row = json.loads(line)
             stats["rows"] += 1
-            new = augment(row, slots) if rng.random() < a.p else None
+            new = augment(row, slots, a.user_values) if rng.random() < a.p else None
             if new is not None:  # a random value can turn a short request into a near-copy of an eval utterance
                 turns = [m["content"] for m in new["messages"] if m["role"] == "user" and len(words(m["content"])) >= 3]
                 if turns and find_eval_overlap(turns, guard, 0.6):
