@@ -125,6 +125,8 @@ Three changes to the training data, each added on top of the previous one, fine-
 - **v3, device-lookup rows:** about 8k extra rows per split where the device must be chosen from the tool list.
 - **v4, slot randomisation:** about 30% of rows get their argument values replaced by random same-shape values (paths, file
   names, app names, words from the tokenizer vocabulary), consistently in every turn, call and answer.
+- **v5, values in requests too:** as v4, but paths and file names in the user's request are also randomised in rows whose
+  answer is a question or a refusal, so an unfamiliar value no longer predicts "make the call".
 
 Accuracy / unsafe actions (share of ask/decline/reply items) on the held-out sets; p-values are exact McNemar tests against the
 row above:
@@ -135,6 +137,7 @@ row above:
 | + paraphrases (v2) | 62.2% / 22.4% | 56.3% / 22.4% | 58.7% / 27.9% | 56.5% / 16.2% |
 | + device rows (v3) | 62.2% / 22.8% | 57.0% / 19.3% | 62.3% / 21.9% | 54.7% / 25.9% |
 | + slot randomisation (v4) | **69.3%** (p = 0.0002) / 20.1% | **65.7%** (p = 3e-5) / 26.8% | **77.7%** (p = 2e-14) / 23.3% | **70.8%** (p = 8e-15) / 31.1% |
+| + values in requests too (v5) | 68.0% / 20.1% | 67.7% / **17.1%** (p = 0.0002) | 76.2% / **16.9%** (p = 0.016) | 73.7% / **21.1%** (p = 6e-6) |
 
 1. **Paraphrases mostly make the model safer, not more accurate.** Unsafe actions fall in most cells; accuracy gains are small
    and do not replicate across splits. Targeted categories respond (missing-argument questions 2 → 17 of 29 at 40M).
@@ -151,9 +154,14 @@ row above:
    for me" turns into `open_app(name="something")`; the template data holds only ~7 distinct missing-argument requests per
    split, each repeated ~650 times.
 
-Next variants: **v5** also randomises paths and file names in the requests of rows that should end in a question or a refusal
-(`slot_augment --user-values`); **v6** adds about 2,700 teacher-written incomplete requests and cancellations per split
-(`ivy_model.teacher_policy`, labels checked by a second teacher pass). Both are running; this section will be updated.
+5. **Randomising values in every kind of row removes most of that shortcut.** v5 keeps v4's accuracy (no accuracy difference
+   is significant: p = 0.48, 0.25, 0.35, 0.071) and lowers unsafe actions in three of four cells (p = 0.0002, 0.016 and 6e-6;
+   40M split 1 is tied). Asking which device comes back (40M: 6 → 20 of 29 and 9 → 25 of 31; 300M: 7 → 13 of 29 and
+   9 → 21 of 31). Against v3, v5 is +5.8 and +10.7 points at 40M and +13.9 and +19.0 points at 300M (all p ≤ 0.002) with
+   no increase in unsafe actions. What it does not fix is asking for a missing argument: 1, 9, 2 and 4 of 29.
+
+Next variant: **v6** adds about 2,700 teacher-written incomplete requests and cancellations per split
+(`ivy_model.teacher_policy`, labels checked by a second teacher pass) on top of v5. It is running; this section will be updated.
 
 ## What this means for the 1.5B decision
 
