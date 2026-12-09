@@ -152,7 +152,7 @@ row above:
    split, each repeated ~650 times.
 
 Next variants: **v5** also randomises paths and file names in the requests of rows that should end in a question or a refusal
-(`slot_augment --user-values`); **v6** adds 2,700 teacher-written incomplete requests and cancellations per split
+(`slot_augment --user-values`); **v6** adds about 2,700 teacher-written incomplete requests and cancellations per split
 (`ivy_model.teacher_policy`, labels checked by a second teacher pass). Both are running; this section will be updated.
 
 ## What this means for the 1.5B decision

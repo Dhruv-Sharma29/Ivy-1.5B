@@ -89,6 +89,8 @@ def valid(text: str, guard: dict[str, str], exact: set[tuple[str, ...]]) -> str 
     w = words(text)
     if not w or len(w) > 14:
         return "empty_or_long"
+    if re.search(r"[^\x00-\x7f‘’…–—]", text):  # English only (the teacher sometimes drifts into Chinese)
+        return "non_english"
     if re.search(r"[0-9/\\\"“”`~]|\.\w{1,5}\b|https?:", text):
         return "specific_value"
     if any(t[:1].isupper() and t not in ("I", "I'm", "I'd", "I'll", "I've") for t in text.split()[1:]):

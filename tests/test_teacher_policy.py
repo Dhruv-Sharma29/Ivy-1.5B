@@ -27,3 +27,9 @@ def test_valid_rejects_specifics_and_eval_text():
     assert TP.valid("play something on my phone", GUARD, EXACT) == "device_word"
     assert TP.valid("start something for me", GUARD, EXACT) == "eval_overlap"  # a held-out eval utterance
     assert TP.valid("abort", GUARD, EXACT) == "eval_overlap"  # short eval turns match exactly
+
+
+def test_valid_rejects_non_english():
+    assert TP.valid("Can you increase the音量？", GUARD, EXACT) == "non_english"
+    assert TP.valid("can u move my stuff somewhere plz? 😅", GUARD, EXACT) == "non_english"
+    assert TP.valid("can’t find it, help", GUARD, EXACT) in (None, "eval_overlap")
