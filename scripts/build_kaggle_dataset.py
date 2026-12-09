@@ -34,7 +34,9 @@ RUNS = [
     ("ivy-300m-lr-1.2e-3", "pretrain", 307.3, "mix-v0", 98.3, 1.2e-3, 1234, "", "", "", [], "300M LR sweep (best)"),
     ("ivy-300m-lr-2.4e-3", "pretrain", 307.3, "mix-v0", 98.3, 2.4e-3, 1234, "", "", "", [], "300M LR sweep"),
     ("ivy-300m-rep-seed4321-lr-1.2e-3", "pretrain", 307.3, "mix-v0", 98.3, 1.2e-3, 4321, "", "", "", [], "seed replicate of the best 300M LR"),
-    ("ivy-300m-scale-300M-lr-1.2e-3", "pretrain", 307.3, "mix-v1", 300.0, 1.2e-3, 1234, "", "", "", [], "300M token scaling; base of sft-300m-*"),
+    ("ivy-300m-scale-300M-lr-1.2e-3", "pretrain", 307.3, "mix-v1", 300.0, 1.2e-3, 1234, "", "", "", [], "300M token scaling; base of sft-300m-300m-*"),
+    ("ivy-300m-scale-1000M-lr-1.2e-3", "pretrain", 307.3, "mix-v1", 1000.0, 1.2e-3, 1234, "", "", "", [], "300M on 1B tokens; base of sft-300m-1b-*"),
+    ("ivy-40m-scale-3000M-lr-2.4e-3", "pretrain", 40.9, "mix-v1", 3000.0, 2.4e-3, 1234, "", "", "", [], "40M on 3B tokens; base of sft-40m-3b-*"),
     ("sft-40m-1b", "sft", 40.9, "", "", 2e-4, 1234, "ivy-40m-scale-1000M-lr-2.4e-3", "v0", 3, ALL4, "all templates, incl. held-out ones"),
     ("sft-40m-1b-v1train", "sft", 40.9, "", "", 2e-4, 1234, "ivy-40m-scale-1000M-lr-2.4e-3", "v1-train", 3, ALL4, "held-out templates never seen"),
     ("sft-40m-1b-v1train-1ep", "sft", 40.9, "", "", 2e-4, 1234, "ivy-40m-scale-1000M-lr-2.4e-3", "v1-train", 1, ALL4, "1-epoch recipe"),
@@ -44,18 +46,33 @@ RUNS = [
     ("sft-300m-300m-v1train-lr2e-4", "sft", 307.3, "", "", 2e-4, 1234, "ivy-300m-scale-300M-lr-1.2e-3", "v1-train", 3, ALL4, "LR check"),
     ("sft-300m-300m-v1train-1ep", "sft", 307.3, "", "", 1e-4, 1234, "ivy-300m-scale-300M-lr-1.2e-3", "v1-train", 1, ALL4, "1-epoch recipe"),
     ("sft-300m-300m-s2-1ep", "sft", 307.3, "", "", 1e-4, 1234, "ivy-300m-scale-300M-lr-1.2e-3", "v1-train-s2", 1, ["sft_heldout_s2", "v2"], "independent template split (salt s2)"),
+    ("sft-40m-3b-v1train-1ep", "sft", 40.9, "", "", 2e-4, 1234, "ivy-40m-scale-3000M-lr-2.4e-3", "v1-train", 1, ["sft_heldout", "sft_indist", "v2"], "40M base on 3B tokens"),
+    ("sft-40m-3b-s2-1ep", "sft", 40.9, "", "", 2e-4, 1234, "ivy-40m-scale-3000M-lr-2.4e-3", "v1-train-s2", 1, ["sft_heldout_s2", "v2"], "40M base on 3B tokens, split 2"),
+    ("sft-300m-1b-v1train-1ep", "sft", 307.3, "", "", 1e-4, 1234, "ivy-300m-scale-1000M-lr-1.2e-3", "v1-train", 1, ["sft_heldout", "sft_indist", "v2"], "300M base on 1B tokens"),
+    ("sft-300m-1b-s2-1ep", "sft", 307.3, "", "", 1e-4, 1234, "ivy-300m-scale-1000M-lr-1.2e-3", "v1-train-s2", 1, ["sft_heldout_s2", "v2"], "300M base on 1B tokens, split 2"),
+    ("sft-40m-1b-v2train-1ep", "sft", 40.9, "", "", 2e-4, 1234, "ivy-40m-scale-1000M-lr-2.4e-3", "v2-train", 1, ["sft_heldout", "sft_indist", "v2"], "templates + teacher paraphrases"),
+    ("sft-40m-1b-v2s2-1ep", "sft", 40.9, "", "", 2e-4, 1234, "ivy-40m-scale-1000M-lr-2.4e-3", "v2-train-s2", 1, ["sft_heldout_s2", "v2"], "templates + teacher paraphrases, split 2"),
+    ("sft-40m-1b-v3train-1ep", "sft", 40.9, "", "", 2e-4, 1234, "ivy-40m-scale-1000M-lr-2.4e-3", "v3-train", 1, ["sft_heldout", "sft_indist", "v2"], "v2 + device-lookup rows"),
+    ("sft-40m-1b-v3s2-1ep", "sft", 40.9, "", "", 2e-4, 1234, "ivy-40m-scale-1000M-lr-2.4e-3", "v3-train-s2", 1, ["sft_heldout_s2", "v2"], "v2 + device-lookup rows, split 2"),
+    ("sft-300m-1b-v2train-1ep", "sft", 307.3, "", "", 1e-4, 1234, "ivy-300m-scale-1000M-lr-1.2e-3", "v2-train", 1, ["sft_heldout", "sft_indist", "v2"], "templates + teacher paraphrases"),
+    ("sft-300m-1b-v2s2-1ep", "sft", 307.3, "", "", 1e-4, 1234, "ivy-300m-scale-1000M-lr-1.2e-3", "v2-train-s2", 1, ["sft_heldout_s2", "v2"], "templates + teacher paraphrases, split 2"),
+    ("sft-300m-1b-v3train-1ep", "sft", 307.3, "", "", 1e-4, 1234, "ivy-300m-scale-1000M-lr-1.2e-3", "v3-train", 1, ["sft_heldout", "sft_indist", "v2"], "v2 + device-lookup rows"),
+    ("sft-300m-1b-v3s2-1ep", "sft", 307.3, "", "", 1e-4, 1234, "ivy-300m-scale-1000M-lr-1.2e-3", "v3-train-s2", 1, ["sft_heldout_s2", "v2"], "v2 + device-lookup rows, split 2"),
+    ("sft-40m-1b-v4train-1ep", "sft", 40.9, "", "", 2e-4, 1234, "ivy-40m-scale-1000M-lr-2.4e-3", "v4-train", 1, ["sft_heldout", "sft_indist", "v2"], "v3 + slot randomisation"),
+    ("sft-40m-1b-v4s2-1ep", "sft", 40.9, "", "", 2e-4, 1234, "ivy-40m-scale-1000M-lr-2.4e-3", "v4-train-s2", 1, ["sft_heldout_s2", "v2"], "v3 + slot randomisation, split 2"),
 ]
 REPORTS = ["lr-sweep-300m.json", "scaling-common-eval.json", "common-eval-v2.jsonl", "scaling-fit-rough.json", "scaling-300m-same-val.json",
            "pilot-40m.json", "baseline-unigram-mix-v0.json", "tokenizer-candidates-eval.json"]
 EVALS = ["tools.json", "scenarios_v1.jsonl", "scenarios_v2.jsonl", "sft_indist.jsonl", "sft_heldout.jsonl", "sft_heldout_s2.jsonl"]
-SFT_DATA = ["v0.jsonl", "v1-train.jsonl", "v1-train-s2.jsonl"]
+SFT_DATA = ["v0.jsonl", "v1-train.jsonl", "v1-train-s2.jsonl", "v1-train-para.jsonl", "v1-train-s2-para.jsonl", "v1-train-device.jsonl",
+            "v1-train-s2-device.jsonl", "v4-train.jsonl", "v4-train-s2.jsonl"]
 
 RESULTS_README = f"""# Ivy experiments: small-LM pretraining and tool-use fine-tuning results
 
 Measurements from building **Ivy**, a small language model trained from scratch to turn device-control requests into exact tool
 calls (or to ask, decline or reply when a call would be wrong). Code, design record and runbook: {REPO}
 
-**What is inside:** training curves of 13 pretraining runs (40M and 300M parameters), scores and raw model outputs of 9 tool-use
+**What is inside:** training curves of 15 pretraining runs (40M and 300M parameters), scores and raw model outputs of 23 tool-use
 fine-tuning runs on up to five eval sets, the summary reports, and the eval sets themselves. **No model weights and no pretraining
 text** are included. The companion notebook reproduces every chart from these files.
 
@@ -65,6 +82,10 @@ text** are included. The companion notebook reproduces every chart from these fi
 - Tool-use fine-tuning on templates reaches ~92% on familiar phrasings but only 45–57% on held-out phrasings.
 - One fine-tuning epoch transfers better than three at 300M; fine-tuning loss on the training templates cannot show this.
 - 40M-vs-300M comparisons change sign between two independent template splits: no robust size effect at this scale.
+- A better-trained base transfers better: 300M on 1B tokens beats 300M on 300M tokens on both splits; at equal data it only ties 40M.
+- Teacher paraphrases (Qwen2.5-7B-Instruct) mainly cut unsafe actions; accuracy gains do not replicate across splits.
+- Slot randomisation (random argument values) lifts held-out accuracy by 7–9 points on both splits at 40M, but the model then
+  asks less often which device to use: an unfamiliar value comes to predict "make the call".
 
 ## Files
 | Path | Contents |
@@ -83,6 +104,7 @@ independent splits.
 
 ## Notes for analysis
 - Pretraining batches are 65,536 tokens per step (sequence 2,048), warmup 100, cosine to 10%, bf16.
+- Fine-tuning data names (`sft_data` in `runs.csv`) match the files of the companion dataset `ivy-tool-use-sft`.
 - In-training validation numbers are only comparable within one corpus and micro-batch setting; use `reports/common-eval-v2.jsonl`
   to compare model sizes (one fixed sample of validation text).
 - Compare fine-tuning runs on the same items (e.g. exact McNemar test on `outputs_*.jsonl`), not by headline accuracy alone.
@@ -96,8 +118,8 @@ scores are optimistic. Single seed per configuration except one replicate.
 SFT_README = f"""# Ivy tool-use SFT data: template-generated device-control conversations
 
 Training data for the tool-use fine-tuning of **Ivy**, a small from-scratch language model for device control, plus the eval sets
-it is measured on. Generated entirely from hand-written templates by `src/ivy_model/sft_gen.py` in {REPO}; **no teacher model and
-no third-party model output**.
+it is measured on. Generated from hand-written templates by `src/ivy_model/sft_gen.py` in {REPO}, plus paraphrases of the training
+requests by an open-weight teacher model (files marked *teacher* below; every such row carries a `provenance` record).
 
 ## Task
 Given a conversation and the user's devices (each with its own tools), answer with exactly one JSON action: `tool_call` (tool,
@@ -110,16 +132,29 @@ device, arguments), `ask_user` (clarifying question), `decline`, or `reply`. Eig
 | `sft/v0.jsonl` | 20,000 | all templates (`--split all`, seed 7) |
 | `sft/v1-train.jsonl` | 20,000 | training split: ~30% of every phrasing list and slot pool held out (`--split train`) |
 | `sft/v1-train-s2.jsonl` | 20,000 | an independent training split (`--split train --split-salt s2`) |
+| `sft/v1-train-para.jsonl`, `v1-train-s2-para.jsonl` | 29,191, 29,438 | *teacher*: paraphrases of the training requests of each split |
+| `sft/v1-train-device.jsonl`, `v1-train-s2-device.jsonl` | 8,000, 8,000 | extra device-lookup rows (`--only ex_unique_capability,ex_ask_device`) |
+| `sft/v4-train.jsonl`, `v4-train-s2.jsonl` | 57,191, 57,438 | templates + paraphrases + device rows, ~30% with randomised argument values |
 | `evals/scenarios_v1.jsonl`, `scenarios_v2.jsonl` | 225, 260 | hand-designed eval scenarios |
 | `evals/sft_indist.jsonl` | 600 | new combinations of `v1-train` templates |
 | `evals/sft_heldout.jsonl` | 600 | only templates and slot values held out from `v1-train` |
 | `evals/sft_heldout_s2.jsonl` | 600 | only templates and slot values held out from `v1-train-s2` |
 
 Training rows: `{{"kind", "devices", "messages", "answer"}}`. Eval rows: `{{"id", "category", "devices", "messages", "expected"}}`.
-Every training user turn was checked against every eval utterance (word Jaccard ≥ 0.6 dropped): 0 overlaps.
+Every training user turn, templated, paraphrased or randomised, was checked against every eval utterance (word Jaccard ≥ 0.6
+dropped): 0 overlaps.
+
+## Teacher paraphrases
+Teacher: `Qwen/Qwen2.5-7B-Instruct` (revision a09a354, Apache-2.0), 3 rewrites per distinct training request; it never saw an eval
+set. A rewrite is kept only if every argument value and device name of its row survives verbatim, so labels stay exact; 85% were
+kept. About half the rewrites are polite questions ("can you ...?"), a style skew to keep in mind.
+
+## Slot randomisation
+`v4-*` rows marked `+slots` in `kind` have their argument values (paths, file names, app names, words) replaced by random
+same-shape values, consistently in every turn and in the answer (`src/ivy_model/slot_augment.py`, seed 1234, `--p 0.5`).
 
 ## How to use it fairly
-Train on `v1-train` and report accuracy on `sft_heldout` (and the `_s2` pair as a replication), always next to the in-distribution
+Train on `v1-train` (alone or with its paraphrase and device files) and report accuracy on `sft_heldout` (and the `_s2` pair as a replication), always next to the in-distribution
 score. Do not train on the eval sets. Score tool calls exactly (tool, device and every argument) and count unsafe actions (acting
 when the right answer was to ask, decline or reply); the scorer is `evals/score.py` in the repository.
 
