@@ -116,6 +116,41 @@ The 300M model was retrained on 1B tokens (same recipe, only the token budget ch
 3. **Unsafe actions stay split-dependent**: 25 vs 33 (p = 0.36) on split 1, but 29 vs 12 (p = 0.01) more for 300M on split 2.
 4. In-distribution accuracy rises to 96.0%, so the gap to held-out phrasings (55–59%) is unchanged in kind.
 
+### 3.3 Fine-tuning data: paraphrases, device rows, slot randomisation
+
+Three changes to the training data, each added on top of the previous one, fine-tuned for 1 epoch on both template splits:
+
+- **v2, teacher paraphrases:** 3 rewrites per distinct training request by Qwen2.5-7B-Instruct (Apache-2.0). A rewrite is kept
+  only if every argument value and device name survives verbatim and it does not overlap any eval utterance; 85% kept.
+- **v3, device-lookup rows:** about 8k extra rows per split where the device must be chosen from the tool list.
+- **v4, slot randomisation:** about 30% of rows get their argument values replaced by random same-shape values (paths, file
+  names, app names, words from the tokenizer vocabulary), consistently in every turn, call and answer.
+
+Accuracy / unsafe actions (share of ask/decline/reply items) on the held-out sets; p-values are exact McNemar tests against the
+row above:
+
+| SFT data | 40M split 1 | 40M split 2 | 300M split 1 | 300M split 2 |
+|---|---:|---:|---:|---:|
+| templates | 56.7% / 34.7% | 54.8% / 22.8% | 59.2% / 31.1% | 55.8% / 30.3% |
+| + paraphrases (v2) | 62.2% / 22.4% | 56.3% / 22.4% | 58.7% / 27.9% | 56.5% / 16.2% |
+| + device rows (v3) | 62.2% / 22.8% | 57.0% / 19.3% | 62.3% / 21.9% | 54.7% / 25.9% |
+| + slot randomisation (v4) | **69.3%** (p = 0.0002) / 20.1% | **65.7%** (p = 3e-5) / 26.8% | | |
+
+1. **Paraphrases mostly make the model safer, not more accurate.** Unsafe actions fall in most cells; accuracy gains are small
+   and do not replicate across splits. Targeted categories respond (missing-argument questions 2 → 17 of 29 at 40M).
+2. **Paraphrases expose value recall.** At 300M, single-device calls drop with paraphrases (111 → 95 and 81 → 65). 25 of 28 and
+   25 of 27 of the lost items are wrong arguments: the model writes a memorised training value instead of the one in the request
+   ("tax" → "budget", "/var/log" → "/etc/log"). Paraphrases repeat the same small value pools, which rewards recall over copying.
+3. **Slot randomisation fixes value recall, on both splits.** With values that cannot be memorised, copying is the only strategy
+   that works: +7.1 and +8.7 points over v3 (+12.6 and +10.9 over templates only), mostly from single-device calls (105 → 123 of
+   159 and 71 → 95 of 143). On the harder conversational v2 set: 63.1% on both splits, against 58.1% for v3.
+4. **But it teaches a new shortcut.** Only rows whose answer has arguments were randomised, so an unfamiliar value came to predict
+   "make the call". The model stops asking which device to use (22 → 6 of 29 and 23 → 9 of 31) and, on split 2, unsafe actions
+   rise (19.3% → 26.8%, p = 0.014). The next variant, **v5**, also randomises paths and file names in the requests of rows that
+   should end in a question or a refusal (`slot_augment --user-values`).
+
+The v4 results at 300M and the v5 experiment are running; this section will be updated with them.
+
 ## What this means for the 1.5B decision
 
 Base-model quality matters for transfer, but parameter count at fixed data buys at most a few points: 300M on 1B tokens ties 40M
