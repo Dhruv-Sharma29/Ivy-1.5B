@@ -33,6 +33,17 @@ SYSTEM = ("You rewrite requests that a user types to a voice/text assistant whic
           "Do not add new information, devices, files or steps. Output only the {n} rewrites, one per line, without numbering "
           "or quotes.")
 EVAL_SETS = ["sft_indist.jsonl", "sft_heldout.jsonl", "sft_heldout_s2.jsonl"]
+# --style: directed rewrites, added after the first pass came out 51% "can/could you ...?" questions
+STYLES = {
+    "terse": "Write each rewrite as a short, clipped command, the way people type into a search bar or terminal: no greeting, "
+             "no 'please', no question, often just a verb and its object.",
+    "indirect": "Write each rewrite as a statement of what the user needs or wants, without a direct command or question "
+                "(for example starting with 'I need', 'I'd like', 'it would help if', 'time to').",
+    "casual": "Write each rewrite in a rushed, casual texting style: lowercase, abbreviations, missing punctuation and one or two "
+              "small typos in ordinary words, but never in a file path, app name, quoted text, number or device name.",
+    "context": "Write each rewrite with a short bit of situation before or after the request (why they want it, or what they "
+               "are doing), keeping the request itself clear.",
+}
 
 
 def jaccard(a: str, b: str) -> float:
@@ -97,6 +108,7 @@ def main() -> None:
     ap.add_argument("--batch", type=int, default=48)
     ap.add_argument("--max-jaccard", type=float, default=0.6)
     ap.add_argument("--seed", type=int, default=1234)
+    ap.add_argument("--style", choices=sorted(STYLES) + ["cycle"], help="directed style; 'cycle' rotates styles per batch")
     a = ap.parse_args()
 
     import torch
@@ -127,7 +139,9 @@ def main() -> None:
     kept_total = 0
     for b in range(0, len(keys), a.batch):
         batch = keys[b : b + a.batch]
-        prompts = [tok.apply_chat_template([{"role": "system", "content": SYSTEM.format(n=a.variants)}, {"role": "user", "content": t}],
+        style = None if not a.style else (sorted(STYLES)[(b // a.batch) % len(STYLES)] if a.style == "cycle" else a.style)
+        system = SYSTEM.format(n=a.variants) + (" " + STYLES[style] if style else "")
+        prompts = [tok.apply_chat_template([{"role": "system", "content": system}, {"role": "user", "content": t}],
                                            tokenize=False, add_generation_prompt=True) for t in batch]
         enc = tok(prompts, return_tensors="pt", padding=True).to("cuda")
         with torch.no_grad():
@@ -149,8 +163,8 @@ def main() -> None:
                     continue
                 r = json.loads(json.dumps(rows[i]))
                 r["messages"][0]["content"] = p
-                r["kind"] = r["kind"] + "+para"
-                r["provenance"] = {**prov, "source_row": i}
+                r["kind"] = r["kind"] + "+para" + (f"-{style}" if style else "")
+                r["provenance"] = {**prov, "source_row": i, **({"style": style} if style else {})}
                 out.write(json.dumps(r, ensure_ascii=False) + "\n")
                 kept_total += 1
         print(f"{min(b + a.batch, len(keys))}/{len(keys)} turns, {kept_total} paraphrases kept, {stats}", flush=True)
