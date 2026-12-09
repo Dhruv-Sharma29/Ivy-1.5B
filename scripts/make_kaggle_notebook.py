@@ -32,6 +32,7 @@ This notebook reproduces every result from the dataset files.
 1. **Learning rate**: where is the optimum for each size?
 2. **Scaling**: is a bigger model or more data the better use of compute?
 3. **Tool-use fine-tuning**: does the model *understand* requests, or match templates it has seen?
+4. **Fine-tuning data**: do teacher paraphrases, device-lookup rows and randomised argument values help on unseen phrasings?
 
 Code and full build log: https://github.com/Dhruv-Sharma29/Ivy-1.5b
 """)
@@ -223,7 +224,8 @@ meta = runs.set_index("run")
 rows = []
 for r in meta.index[meta.kind == "sft"]:
     m = meta.loc[r]
-    label = f"{'40M' if m.params_M < 100 else '300M'} | {m.sft_data} | {int(m.epochs)} ep | lr {fmt_lr(m.peak_lr)}"
+    tok = meta.loc[m.base, "tokens_M"]   # the base's pretraining tokens tell bases of the same size apart
+    label = f"{'40M' if m.params_M < 100 else '300M'}@{f'{tok / 1000:g}B' if tok >= 1000 else f'{tok:g}M'} | {m.sft_data} | {int(m.epochs)} ep | lr {fmt_lr(m.peak_lr)}"
     for s in SETS:
         path = DATA / "runs" / r / f"score_{s}.json"
         if not path.exists():          # each run is scored on the sets that match its training split
@@ -440,6 +442,87 @@ md("""
   difference reversed (not significant) and 40M was clearly more accurate. The claim was withdrawn. Which templates are trained
   moves these comparisons more than model size does, so no size claim should rest on one split.
 
+### 3.2 A better-trained base
+
+The 300M model was retrained on 1B tokens (only the token budget changed). Same 1-epoch fine-tuning on both template splits.
+""")
+
+code("""
+bases = [("40M, 1B tokens", "sft-40m-1b-v1train-1ep", "sft-40m-1b-s2-1ep"),
+         ("40M, 3B tokens", "sft-40m-3b-v1train-1ep", "sft-40m-3b-s2-1ep"),
+         ("300M, 300M tokens", "sft-300m-300m-v1train-1ep", "sft-300m-300m-s2-1ep"),
+         ("300M, 1B tokens", "sft-300m-1b-v1train-1ep", "sft-300m-1b-s2-1ep")]
+acc = lambda run, s: res[(res.run == run) & (res.set == s)].iloc[0].acc * 100
+pd.DataFrame([{"base": b, "split 1 held-out": round(acc(r1, "sft_heldout"), 1), "split 2 held-out": round(acc(r2, "sft_heldout_s2"), 1)}
+              for b, r1, r2 in bases])
+""")
+
+md("""
+A better-trained 300M base transfers better on **both** splits (the first comparison here that replicates), but at equal data it
+only ties 40M, and 40M on 3B tokens (better language-model loss) is no better than 40M on 1B. Base quality helps; parameter count
+at this scale buys little.
+
+## 4. Fine-tuning data
+
+Three changes, each added on top of the previous one:
+
+- **v2, teacher paraphrases**: 3 rewrites per training request by Qwen2.5-7B-Instruct (Apache-2.0), kept only if every argument
+  value and device name survives verbatim;
+- **v3, device-lookup rows**: 8k extra rows where the device must be chosen from the tool lists;
+- **v4, slot randomisation**: ~30% of rows get random same-shape argument values (paths, file names, words), consistently in every
+  turn and the answer, so values cannot be memorised and must be copied.
+""")
+
+code("""
+DATA_RUNS = {  # (size, split) -> {data: run}
+    ("40M", 1): {"templates": "sft-40m-1b-v1train-1ep", "v2": "sft-40m-1b-v2train-1ep", "v3": "sft-40m-1b-v3train-1ep", "v4": "sft-40m-1b-v4train-1ep"},
+    ("40M", 2): {"templates": "sft-40m-1b-s2-1ep", "v2": "sft-40m-1b-v2s2-1ep", "v3": "sft-40m-1b-v3s2-1ep", "v4": "sft-40m-1b-v4s2-1ep"},
+    ("300M", 1): {"templates": "sft-300m-1b-v1train-1ep", "v2": "sft-300m-1b-v2train-1ep", "v3": "sft-300m-1b-v3train-1ep"},
+    ("300M", 2): {"templates": "sft-300m-1b-s2-1ep", "v2": "sft-300m-1b-v2s2-1ep", "v3": "sft-300m-1b-v3s2-1ep"},
+}
+DCOL = {"templates": MUTED, "v2": C1, "v3": C2, "v4": C3}
+fig, axes = plt.subplots(1, 2, figsize=(11, 4.2))
+table = []
+for i, ((size, split), rs) in enumerate(DATA_RUNS.items()):
+    s = "sft_heldout" if split == 1 else "sft_heldout_s2"
+    non_call = sum(x["expected"]["action"] != "tool_call" for x in scen[s])
+    for j, (d, run) in enumerate(rs.items()):
+        items = per_item(run, s)
+        a = sum(correct(o, x) for o, x in items.values()) / len(items) * 100
+        u = sum(unsafe(o, x) for o, x in items.values()) / non_call * 100
+        x = i + (j - 1.5) * 0.2
+        for ax, v in zip(axes, (a, u)):
+            ax.bar(x, v, 0.19, color=DCOL[d], label=d if i == 0 else None, zorder=2)
+        ask = [correct(o, x) for o, x in items.values() if x["category"] == "ask_device"]
+        table.append({"model": size, "split": split, "data": d, "accuracy %": round(a, 1), "unsafe %": round(u, 1),
+                      "asks which device": f"{sum(ask)}/{len(ask)}"})
+for ax, t in zip(axes, ("held-out accuracy (%)", "unsafe actions (% of ask/decline/reply items)")):
+    ax.set_xticks(range(4), [f"{k[0]}, split {k[1]}" for k in DATA_RUNS]); ax.set_title(t, fontsize=10)
+axes[0].set_ylim(0, 100); axes[0].legend(loc="upper left", ncol=4, fontsize=8)
+plt.tight_layout(); plt.show()
+pd.DataFrame(table)
+""")
+
+code("""
+# paired test: v4 vs v3 at 40M, on each split
+for split, s in [(1, "sft_heldout"), (2, "sft_heldout_s2")]:
+    A, B = per_item(DATA_RUNS[("40M", split)]["v3"], s), per_item(DATA_RUNS[("40M", split)]["v4"], s)
+    gain = sum(correct(*B[k]) and not correct(*A[k]) for k in A); loss = sum(correct(*A[k]) and not correct(*B[k]) for k in A)
+    print(f"split {split}: v4 right only {gain}, v3 right only {loss}, McNemar p = {mcnemar(gain, loss):.2g}")
+""")
+
+md("""
+- **Paraphrases mostly make the model safer**: unsafe actions fall in most cells, but accuracy gains are small and do not
+  replicate across splits. At 300M they even cost single-device calls: the model writes memorised training values instead of the
+  ones in the request ("tax" becomes "budget").
+- **Slot randomisation fixes that, on both splits**: +7 to +9 points over v3 at 40M (p < 0.001 each), mostly from copying
+  arguments correctly.
+- **But it teaches a new shortcut**: only rows whose answer has arguments were randomised, so an unfamiliar value came to mean
+  "make the call". The model stops asking which device to use, and on split 2 unsafe actions rise. The next variant (v5) also
+  randomises the values in requests that should end in a question.
+""")
+
+md("""
 ## Takeaways
 
 - **LR**: optimum inside the tested range for both sizes; smaller models want higher LR.
@@ -447,6 +530,9 @@ md("""
 - **Tool use**: template-trained small models score ~92% on familiar phrasing and ~45–57% on unseen phrasing. On unseen phrasings
   300M never beats 40M; other comparisons flip between template splits. The bottleneck is **data diversity** (and a device-lookup
   skill), not parameter count, at least up to an under-trained 300M.
+- **Fine-tuning data**: teacher paraphrases reduce unsafe actions; randomised argument values are the largest accuracy gain so far
+  (+7 to +9 points on unseen phrasings), but every shortcut the data allows, the model takes: each fix needs its side effects
+  checked on held-out categories, not just the headline number.
 
 **Limits**: one seed per configuration (except one replicate); one author wrote both templates and evals, so even "held-out" is
 closer to the training data than real users would be; recipes were compared on two template splits only.
