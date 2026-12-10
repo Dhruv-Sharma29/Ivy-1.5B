@@ -23,7 +23,7 @@ for attempt in $(seq 1 20); do
     .venv/bin/python -u -m ivy_model.train --config configs/ivy-1.5b.json \
     --data data/tokens/mix-v2/train.bin --val-data data/tokens/mix-v2/val.bin --out "$OUT" \
     --steps "$STEPS" --lr 6e-4 --warmup 500 --schedule wsd --decay-frac 0.2 --micro-bsz 4 --accum 8 \
-    --grad-ckpt --compile --ckpt-every 250 --resume --seed 1234
+    --grad-ckpt --compile --ckpt-every 100 --resume --seed 1234
   rc=$?
   echo "=== 1.5B attempt $attempt end $(date -u +%FT%TZ) exit=$rc"
   if [ $rc -eq 0 ]; then touch "$OUT/DONE"; exit 0; fi
