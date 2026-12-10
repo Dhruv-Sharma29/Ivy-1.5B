@@ -116,9 +116,9 @@ The 300M model was retrained on 1B tokens (same recipe, only the token budget ch
 3. **Unsafe actions stay split-dependent**: 25 vs 33 (p = 0.36) on split 1, but 29 vs 12 (p = 0.01) more for 300M on split 2.
 4. In-distribution accuracy rises to 96.0%, so the gap to held-out phrasings (55–59%) is unchanged in kind.
 
-### 3.3 Fine-tuning data: paraphrases, device rows, slot randomisation
+### 3.3 Fine-tuning data: paraphrases, device rows, slot randomisation, policy rows
 
-Three changes to the training data, each added on top of the previous one, fine-tuned for 1 epoch on both template splits:
+Changes to the training data, each added on top of the previous one, fine-tuned for 1 epoch on both template splits:
 
 - **v2, teacher paraphrases:** 3 rewrites per distinct training request by Qwen2.5-7B-Instruct (Apache-2.0). A rewrite is kept
   only if every argument value and device name survives verbatim and it does not overlap any eval utterance; 85% kept.
@@ -127,9 +127,13 @@ Three changes to the training data, each added on top of the previous one, fine-
   names, app names, words from the tokenizer vocabulary), consistently in every turn, call and answer.
 - **v5, values in requests too:** as v4, but paths and file names in the user's request are also randomised in rows whose
   answer is a question or a refusal, so an unfamiliar value no longer predicts "make the call".
+- **v6c, teacher policy rows:** about 2,400 requests per split written by the same teacher from a task description (not from
+  eval or template text): requests missing an argument ("get rid of it") labelled with the tool's clarifying question, and
+  cancellations labelled with a refusal. A second teacher pass checks that the request really lacks the argument. Two rows per
+  request (different device fleets). **v6h** is the same with one row per request (half the dose).
 
 Accuracy / unsafe actions (share of ask/decline/reply items) on the held-out sets; p-values are exact McNemar tests against the
-row above:
+row above (v6h: against v5). One training seed per cell; section 3.4 shows how much a second seed moves these numbers:
 
 | SFT data | 40M split 1 | 40M split 2 | 300M split 1 | 300M split 2 |
 |---|---:|---:|---:|---:|
@@ -138,6 +142,8 @@ row above:
 | + device rows (v3) | 62.2% / 22.8% | 57.0% / 19.3% | 62.3% / 21.9% | 54.7% / 25.9% |
 | + slot randomisation (v4) | **69.3%** (p = 0.0002) / 20.1% | **65.7%** (p = 3e-5) / 26.8% | **77.7%** (p = 2e-14) / 23.3% | **70.8%** (p = 8e-15) / 31.1% |
 | + values in requests too (v5) | 68.0% / 20.1% | 67.7% / **17.1%** (p = 0.0002) | 76.2% / **16.9%** (p = 0.016) | 73.7% / **21.1%** (p = 6e-6) |
+| + teacher policy rows (v6c) | **72.3%** (p = 0.014) / 15.1% | **73.8%** (p = 0.0004) / **6.1%** (p = 4e-5) | 74.8% / **9.1%** (p = 0.0095) | 74.7% / **11.8%** (p = 0.001) |
+| v5 + half the policy rows (v6h) | | | 78.5% / 14.6% | running |
 
 1. **Paraphrases mostly make the model safer, not more accurate.** Unsafe actions fall in most cells; accuracy gains are small
    and do not replicate across splits. Targeted categories respond (missing-argument questions 2 → 17 of 29 at 40M).
@@ -154,14 +160,45 @@ row above:
    for me" turns into `open_app(name="something")`; the template data holds only ~7 distinct missing-argument requests per
    split, each repeated ~650 times.
 
-5. **Randomising values in every kind of row removes most of that shortcut.** v5 keeps v4's accuracy (no accuracy difference
-   is significant: p = 0.48, 0.25, 0.35, 0.071) and lowers unsafe actions in three of four cells (p = 0.0002, 0.016 and 6e-6;
-   40M split 1 is tied). Asking which device comes back (40M: 6 → 20 of 29 and 9 → 25 of 31; 300M: 7 → 13 of 29 and
-   9 → 21 of 31). Against v3, v5 is +5.8 and +10.7 points at 40M and +13.9 and +19.0 points at 300M (all p ≤ 0.002) with
-   no increase in unsafe actions. What it does not fix is asking for a missing argument: 1, 9, 2 and 4 of 29.
+5. **v5's own gains do not survive a second look.** With one seed, v5 kept v4's accuracy, lowered unsafe actions in three of
+   four cells and brought back asking which device. With more seeds at 40M (section 3.4) v4 and v5 cannot be told apart on
+   unsafe actions (means 21.9% vs 26.9% on split 1, 23.5% vs 19.4% on split 2), and asking which device is higher on average
+   (12 vs 6 of 29, 18 vs 9 of 31) but varies from 6 to 25 between seeds. The 300M v5 numbers are single runs. v5 stays in the
+   recipe because it costs no accuracy, but its benefit is not established.
+6. **Teacher policy rows fix the policy categories.** Asking for a missing argument goes from 1-9 of 29 to 26-29 of 29 in every
+   cell and on every seed, cancellations become perfect, and unsafe actions fall in all four cells. At 40M accuracy rises too
+   (+4.3 and +6.1 points). At 300M accuracy does not move: the model now asks where it should act. In 15 split-1 items only
+   one device has the tool and it still asks which device; in 7 it answers "Done." to a volume request without calling
+   anything (the reply that follows successful tool results in the templates), which is not unsafe but claims an action that
+   did not happen. With half the dose (v6h), 300M split 1 keeps the policy gains (29 of 29, 16 of 16), recovers the tool calls
+   (device lookup 30 -> 43 of 53, single-device calls 116 -> 126 of 159) and reaches the best accuracy so far, 78.5%, but
+   unsafe actions fall less (14.6%, not significantly below v5).
+7. **A first version of these rows leaked eval text.** The overlap guard compared whole requests (word Jaccard), so it kept
+   teacher requests that contain a held-out request word for word ("could you start something for me, please?" holds the
+   held-out "start something for me"): 16 and 12 of 600 held-out items per split. That version (v6) scored 29 of 29 on
+   missing-argument questions at 40M. The guard now also rejects containment (`teacher_policy --recheck` re-filters the
+   existing rows; 273 requests dropped), and every v6c number above uses the re-filtered rows. Scored only on the
+   uncontaminated items, the leaky v6 still beat v5, so the leak inflated the size of the effect, not its direction.
 
-Next variant: **v6** adds about 2,700 teacher-written incomplete requests and cancellations per split
-(`ivy_model.teacher_policy`, labels checked by a second teacher pass) on top of v5. It is running; this section will be updated.
+### 3.4 Seed noise
+
+Every comparison above uses one training seed per cell, and the McNemar tests treat the eval items as the only source of
+chance. To check, the 40M fine-tunes were repeated with more seeds (same data and hyperparameters; the seed changes the data
+order). Accuracy / unsafe actions per seed, held-out sets:
+
+| 40M | split 1 | split 2 |
+|---|---|---|
+| v4 (2 seeds) | 69.3 / 20.1, 68.5 / 23.7 | 65.7 / 26.8, 68.5 / 20.2 |
+| v5 (3 seeds) | 68.0 / 20.1, 69.5 / 27.9, 62.5 / 32.9 | 67.7 / 17.1, 65.7 / 20.6, 66.8 / 20.6 |
+| v6c (3 seeds) | 72.3 / 15.1, 73.5 / 18.3, 69.8 / 20.1 | 73.8 / 6.1, 69.0 / 12.7, 71.5 / 7.5 |
+
+- **Two seeds of the same data can differ more than two data versions.** v5 split 1: 20.1% vs 27.9% unsafe (McNemar
+  p = 0.005) and 69.5% vs 62.5% accuracy. Unsafe rates and small categories (29 items) are the noisiest.
+- **What holds across seeds:** v6c is more accurate than v5 on both splits (every v6c seed above every v5 seed; +5.2 and +4.7
+  points) and makes fewer unsafe actions on split 2 (6.1-12.7% vs 17.1-20.6%); on split 1 the means differ by 9.1 points but
+  the ranges overlap. Its missing-argument (26-29 of 29) and cancellation (all correct) results hold on every seed.
+- **Consequence:** a data change counts as established here only if it replicates on both splits and its seed ranges separate
+  ([`scripts/compare_seeds.py`](../scripts/compare_seeds.py)); single-seed category differences are treated as suggestive.
 
 ## What this means for the 1.5B decision
 
