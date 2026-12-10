@@ -107,12 +107,13 @@ PYTHONPATH=src sh scripts/pretrain_1p5b.sh                   # 1.5B on mix-v2, W
 PYTHONPATH=src sh scripts/export_gguf.sh configs/ivy-1.5b.json CKPT NAME   # HF + GGUF f16/Q8_0/Q4_K_M
 ```
 
-Final check, once per candidate, on the reserved test sets (never use them to choose recipes or checkpoints):
+Final check, once per candidate, on the reserved test sets (never use them to choose recipes or checkpoints). Each set is
+scored with the model fine-tuned on its own split: a split's held-out templates appear in the other split's training data.
+`scripts/finalize_1p5b.sh` does all of this for the 1.5B model.
 
 ```bash
-for s in final_heldout final_heldout_s2; do
-  PYTHONPATH=src .venv/bin/python evals/run_model.py --config CFG --ckpt CKPT --scenarios evals/$s.jsonl --out out_$s.jsonl
-done
+PYTHONPATH=src .venv/bin/python evals/run_model.py --config CFG --ckpt CKPT_SPLIT1 --scenarios evals/final_heldout.jsonl --out out_final_heldout.jsonl
+PYTHONPATH=src .venv/bin/python evals/run_model.py --config CFG --ckpt CKPT_SPLIT2 --scenarios evals/final_heldout_s2.jsonl --out out_final_heldout_s2.jsonl
 python3 scripts/check_success.py --outputs1 out_final_heldout.jsonl --outputs2 out_final_heldout_s2.jsonl
 ```
 
