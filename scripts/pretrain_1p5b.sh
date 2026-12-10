@@ -6,7 +6,8 @@
 #   with a smaller STEPS; it resumes and decays earlier. Default STEPS = 91,553 (6.0B tokens at 65,536 tokens/step).
 #   micro-batch 4 x accum 8, gradient checkpointing, compiled: ~27 GB peak, ~1,570 tokens/s uncontended.
 # Waits (if needed) for the corpus build and the teacher paraphrasing to finish, so the three never compete for memory.
-# If the memory guard stops it, it waits for >= 30 GB available and resumes from the last checkpoint (up to 20 times).
+# If the memory guard stops it (137), or something outside the run kills it with SIGKILL (247: the guard passes on -9), it waits
+# for >= 30 GB available and resumes from the last checkpoint (up to 20 times).
 # Usage: PYTHONPATH=src sh scripts/pretrain_1p5b.sh        (rerun to resume)
 set -u
 STEPS=${STEPS:-91553}
@@ -26,7 +27,7 @@ for attempt in $(seq 1 20); do
   rc=$?
   echo "=== 1.5B attempt $attempt end $(date -u +%FT%TZ) exit=$rc"
   if [ $rc -eq 0 ]; then touch "$OUT/DONE"; exit 0; fi
-  [ $rc -eq 137 ] || exit $rc                      # only a memory-guard stop is retried; real failures stop here
+  [ $rc -eq 137 ] || [ $rc -eq 247 ] || exit $rc   # only kills are retried; real failures stop here
   sleep 600
 done
-echo "=== 1.5B gave up after 20 memory-guard stops"; exit 1
+echo "=== 1.5B gave up after 20 stops"; exit 1
