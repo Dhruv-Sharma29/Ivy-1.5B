@@ -26,6 +26,7 @@ def test_valid_rejects_specifics_and_eval_text():
     assert TP.valid("could you make it a bit louder", GUARD, EXACT) == "eval_overlap"  # near-copy of an eval turn
     assert TP.valid("play something on my phone", GUARD, EXACT) == "device_word"
     assert TP.valid("start something for me", GUARD, EXACT) == "eval_overlap"  # a held-out eval utterance
+    assert TP.valid("Could you start something for me, please?", GUARD, EXACT) == "eval_overlap"  # contains one
     assert TP.valid("abort", GUARD, EXACT) == "eval_overlap"  # short eval turns match exactly
 
 

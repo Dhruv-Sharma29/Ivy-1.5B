@@ -9,8 +9,9 @@ hundreds of times, so the models memorise those strings and act on any new vague
 The teacher writes NEW requests from a task description (not paraphrases of eval or template text). The label is fixed by
 the task (the tool's clarifying question, or the cancellation reply), so a request is kept only if it cannot carry the missing
 information: no digits, paths, file names, quotes, capitalised names or device words, at most 14 words. Every user turn of
-v1, v2, the SFT test sets and the reserved final sets guards against overlap (word Jaccard >= 0.6, or the same words for
-requests shorter than 3 words). A second teacher pass asks for the missing information itself ("which file?", "what level? mute is 0", or for
+v1, v2, the SFT test sets and the reserved final sets guards against overlap (word Jaccard >= 0.6, the same words for
+requests shorter than 3 words, or containing a guarded turn of 2+ words: "could you start something for me, please?" holds
+the held-out "start something for me"). A second teacher pass asks for the missing information itself ("which file?", "what level? mute is 0", or for
 cancellations "anything new requested?") and keeps a message only if the answer is NONE, since a message like "can you mute it?"
 carries a level and must not be labelled as a question. Output: policy-teacher.jsonl and policy-teacher-s2.jsonl (devices drawn by each split's
 generator), every row with provenance. Teacher and licence as in teacher_paraphrase.
@@ -97,7 +98,8 @@ def valid(text: str, guard: dict[str, str], exact: set[tuple[str, ...]]) -> str 
         return "capitalised_name"
     if DEVICE_WORDS & set(w):
         return "device_word"
-    if tuple(w) in exact or (len(w) >= 3 and find_eval_overlap([text], guard, 0.6)):
+    spans = {tuple(w[i:j]) for i in range(len(w)) for j in range(i + 2, len(w) + 1)}
+    if tuple(w) in exact or spans & exact or (len(w) >= 3 and find_eval_overlap([text], guard, 0.6)):
         return "eval_overlap"
     return None
 
@@ -125,6 +127,19 @@ def clean_line(line: str) -> str:
     return line.strip().strip('"').strip("“”").strip()
 
 
+def recheck(out_dir: Path) -> None:
+    """Drop rows whose request fails the current valid(), e.g. after a filter is tightened, without rerunning the teacher."""
+    guard = load_guard_all()
+    exact = {tuple(words(v)) for v in guard.values()}
+    for suffix in ("", "-s2"):
+        out = out_dir / f"policy-teacher{suffix}.jsonl"
+        rows = [json.loads(l) for l in out.read_text().splitlines() if l.strip()]
+        why = [valid(r["messages"][-1]["content"], guard, exact) for r in rows]
+        out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r, w in zip(rows, why) if w is None))
+        dropped = {w: why.count(w) for w in set(why) - {None}}
+        print(f"{out}: {why.count(None)} of {len(rows)} rows kept, dropped {dropped}", flush=True)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out-dir", default="data/sft")
@@ -133,7 +148,11 @@ def main() -> None:
     ap.add_argument("--batch", type=int, default=16, help="prompts per generate call")
     ap.add_argument("--n", type=int, default=25, help="messages requested per prompt")
     ap.add_argument("--seed", type=int, default=1234)
+    ap.add_argument("--recheck", action="store_true", help="re-apply valid() to existing outputs (no teacher) and rewrite them")
     a = ap.parse_args()
+    if a.recheck:
+        recheck(Path(a.out_dir))
+        return
 
     import torch
     from huggingface_hub import HfApi, hf_hub_download
