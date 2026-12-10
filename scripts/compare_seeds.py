@@ -20,10 +20,19 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from compare_sft import WATCH, per_item, scenarios  # noqa: E402
 
 
-def seeds(run: str, name: str) -> list[str]:
-    found = [run] if (ROOT / "checkpoints" / run / f"outputs_{name}.jsonl").exists() else []
-    extra = sorted(p.parent.name for p in (ROOT / "checkpoints").glob(f"{run}-seed*/outputs_{name}.jsonl"))
-    return found + extra
+def seeds(run: str, name: str, n: int) -> list[str]:
+    """The run and its -seed<N> variants whose outputs cover all n items (a killed eval leaves a partial file: skipped)."""
+    paths = [ROOT / "checkpoints" / run / f"outputs_{name}.jsonl"]
+    paths += sorted((ROOT / "checkpoints").glob(f"{run}-seed*/outputs_{name}.jsonl"))
+    found = []
+    for p in paths:
+        if p.exists():
+            lines = sum(1 for l in p.open() if l.strip())
+            if lines >= n:
+                found.append(p.parent.name)
+            else:
+                print(f"skipping {p.parent.name}: {lines} of {n} outputs")
+    return found
 
 
 def main() -> None:
@@ -39,7 +48,7 @@ def main() -> None:
     print(f"{'run':30s} {'seeds':>5s}  {'acc per seed':24s} {'mean':>6s}  {'unsafe per seed':24s} {'mean':>6s}")
     for run in a.runs:
         accs, unss, cats = [], [], defaultdict(list)
-        for r in seeds(run, a.set):
+        for r in seeds(run, a.set, len(sc)):
             res = per_item(r, sc, a.set)
             accs.append(100 * sum(ok for ok, _ in res.values()) / len(sc))
             unss.append(100 * sum(u for _, u in res.values()) / max(1, non_call))
