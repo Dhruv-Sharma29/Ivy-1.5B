@@ -7,7 +7,7 @@
 #   micro-batch 4 x accum 8, gradient checkpointing, compiled: ~27 GB peak, ~1,570 tokens/s uncontended.
 # Waits (if needed) for the corpus build and the teacher paraphrasing to finish, so the three never compete for memory.
 # If the memory guard stops it (137), or something outside the run kills it with SIGKILL (247: the guard passes on -9), it waits
-# for >= 30 GB available and resumes from the last checkpoint (up to 20 times).
+# for >= 30 GB available and resumes from the last checkpoint (up to 1,000 times: outside kills come in bursts).
 # Usage: PYTHONPATH=src sh scripts/pretrain_1p5b.sh        (rerun to resume)
 set -u
 STEPS=${STEPS:-91553}
@@ -16,7 +16,7 @@ OUT=checkpoints/ivy-1.5b-wsd-lr-6e-4
 until grep -q "=== corpus v2 end" data/build_corpus_v2.log 2>/dev/null; do sleep 300; done
 until grep -q "=== v1-train-s2 end" data/teacher_paraphrase.log 2>/dev/null; do sleep 300; done
 avail_gb() { awk '/MemAvailable/ {printf "%d", $2/1048576}' /proc/meminfo; }
-for attempt in $(seq 1 20); do
+for attempt in $(seq 1 1000); do
   until [ "$(avail_gb)" -ge 30 ]; do sleep 120; done   # (re)start only with comfortable headroom
   echo "=== 1.5B attempt $attempt start $(date -u +%FT%TZ) steps=$STEPS avail=$(avail_gb)GB"
   python3 scripts/memguard.py --min-avail-gb 10 --log checkpoints/memguard-1p5b.log -- \
@@ -30,4 +30,4 @@ for attempt in $(seq 1 20); do
   [ $rc -eq 137 ] || [ $rc -eq 247 ] || exit $rc   # only kills are retried; real failures stop here
   sleep 600
 done
-echo "=== 1.5B gave up after 20 stops"; exit 1
+echo "=== 1.5B gave up after 1000 stops"; exit 1
