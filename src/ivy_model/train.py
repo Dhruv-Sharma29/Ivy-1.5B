@@ -6,8 +6,12 @@ uninterrupted run would. That property is what tests/test_resume.py verifies.
 from __future__ import annotations
 
 import argparse
+import collections
 import json
 import math
+import os
+import statistics
+import sys
 import time
 from pathlib import Path
 
@@ -132,8 +136,13 @@ def evaluate(model, shard: "TokenShard", *, n_batches: int, bsz: int, device, am
 
 
 def train_steps(model, opt, data, cfg, *, start_step, end_step, total_steps, peak_lr, warmup, schedule="cosine", decay_frac=0.2,
-                micro_bsz, accum, seed, device, tokens_seen=0, clip=1.0, amp=True, log=print, history=None):
+                micro_bsz, accum, seed, device, tokens_seen=0, clip=1.0, amp=True, log=print, history=None,
+                skip_factor=0.0, gn_recent=None):
+    """skip_factor > 0: skip the update (grads dropped, Adam state untouched) when the pre-clip gradient norm exceeds
+    skip_factor x the median of gn_recent (the last applied steps' norms, a deque the caller keeps across calls; needs >= 50).
+    Clipping alone still feeds a garbage direction into Adam's moments: the 6e-4 1.5B run diverged that way at step 3,329."""
     losses = []
+    skipped_in_row = 0
     model.train()
     for step in range(start_step, end_step):
         for g in opt.param_groups:
@@ -150,12 +159,25 @@ def train_steps(model, opt, data, cfg, *, start_step, end_step, total_steps, pea
             total += loss.item() / accum
             tokens_seen += x.numel()
         gn = torch.nn.utils.clip_grad_norm_(model.parameters(), clip)
-        opt.step()
+        skip = (skip_factor > 0 and gn_recent is not None and len(gn_recent) >= 50
+                and float(gn) > skip_factor * statistics.median(gn_recent))
+        if skip:
+            skipped_in_row += 1
+            if skipped_in_row >= 50:
+                raise FloatingPointError(f"50 skipped updates in a row at step {step}")
+        else:
+            opt.step()
+            skipped_in_row = 0
+            if gn_recent is not None:
+                gn_recent.append(float(gn))
         losses.append(total)
         if history is not None:
-            history.append({"step": step + 1, "loss": total, "gnorm": float(gn), "tokens": tokens_seen,
-                            "lr": opt.param_groups[0]["lr"]})
-        log(f"step {step + 1}/{total_steps} loss {total:.4f} gnorm {gn:.2f} lr {opt.param_groups[0]['lr']:.2e}")
+            row = {"step": step + 1, "loss": total, "gnorm": float(gn), "tokens": tokens_seen, "lr": opt.param_groups[0]["lr"]}
+            if skip:
+                row["skipped"] = True
+            history.append(row)
+        log(f"step {step + 1}/{total_steps} loss {total:.4f} gnorm {gn:.2f} lr {opt.param_groups[0]['lr']:.2e}"
+            + (" SKIPPED" if skip else ""))
     return losses, tokens_seen
 
 
@@ -175,6 +197,13 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=1234)
     ap.add_argument("--ckpt-every", type=int, default=500)
     ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--skip-gnorm-factor", type=float, default=0.0,
+                    help="skip updates whose gradient norm exceeds this x the recent median (0 = off)")
+    ap.add_argument("--keep-every", type=int, default=0,
+                    help="also keep the checkpoint of every N steps (hardlinks, last --keep-last), for rolling back")
+    ap.add_argument("--keep-last", type=int, default=3)
+    ap.add_argument("--stop-val-rise", type=float, default=0.0,
+                    help="exit with code 3 when val loss exceeds the best so far by this much (0 = off): a divergence")
     ap.add_argument("--val-data", help="uint16 token .bin file for validation loss")
     ap.add_argument("--val-batches", type=int, default=32)
     ap.add_argument("--compile", action="store_true", help="torch.compile each block (needs the cu130 stack)")
@@ -207,11 +236,25 @@ def main() -> None:
         with metrics.open("a") as f:
             f.write(json.dumps(row) + "\n")
 
-    def run_val(at_step: int) -> None:
+    def run_val(at_step: int) -> float | None:
         if val is not None:
             v = evaluate(model, val, n_batches=a.val_batches, bsz=a.micro_bsz, device=device, amp=amp)
             record({"step": at_step, "val_loss": v})
             print(f"val loss @ step {at_step}: {v:.4f}")
+            return v
+        return None
+
+    best_val = min((json.loads(l)["val_loss"] for l in metrics.open() if '"val_loss"' in l), default=float("inf")) \
+        if metrics.exists() else float("inf")
+    gn_recent: collections.deque = collections.deque(maxlen=200)
+
+    def keep(at_step: int) -> None:
+        if a.keep_every and at_step % a.keep_every == 0:
+            k = out / f"step-{at_step:06d}.pt"
+            k.unlink(missing_ok=True)
+            os.link(ckpt, k)  # latest.pt is replaced atomically (new inode), so the link keeps this step's file
+            for old in sorted(out.glob("step-*.pt"))[:-a.keep_last]:
+                old.unlink()
 
     if step == 0:
         run_val(0)
@@ -224,12 +267,18 @@ def main() -> None:
                                 peak_lr=a.lr, warmup=a.warmup, schedule=a.schedule, decay_frac=a.decay_frac,
                                 micro_bsz=a.micro_bsz, accum=a.accum,
                                 seed=a.seed, device=device, tokens_seen=tokens, amp=amp, history=hist,
-                                log=lambda m: print(m, flush=True))
+                                log=lambda m: print(m, flush=True), skip_factor=a.skip_gnorm_factor, gn_recent=gn_recent)
         for h in hist:
             record(h)
         step = end
         save_checkpoint(ckpt, model, opt, step, tokens, cfg)
-        run_val(step)
+        keep(step)
+        v = run_val(step)
+        if v is not None:
+            if a.stop_val_rise and v > best_val + a.stop_val_rise:
+                print(f"val loss {v:.4f} > best {best_val:.4f} + {a.stop_val_rise}: diverged, stopping", flush=True)
+                sys.exit(3)
+            best_val = min(best_val, v)
         print(f"checkpoint @ step {step}; {(tokens - t_start_tokens) / (time.time() - t0):,.0f} tok/s (this session)", flush=True)
 
 

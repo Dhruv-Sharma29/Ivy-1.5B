@@ -53,3 +53,16 @@ def test_checkpoint_rejects_different_config(tmp_path):
     except ValueError:
         return
     raise AssertionError("mismatched config was accepted")
+
+
+def test_gradient_spike_skips_the_update(tmp_path):
+    import collections
+    m, opt, data = _setup(tmp_path)
+    before = [p.detach().clone() for p in m.parameters()]
+    tiny = collections.deque([1e-9] * 50, maxlen=200)  # any real gradient is a "spike" against this history
+    hist: list = []
+    train_steps(m, opt, data, CFG, start_step=0, end_step=2, history=hist, skip_factor=8.0, gn_recent=tiny, **KW)
+    assert all(h.get("skipped") for h in hist) and len(tiny) == 50
+    assert all(torch.equal(a, b) for a, b in zip(before, m.parameters())) and not opt.state
+    train_steps(m, opt, data, CFG, start_step=0, end_step=1, skip_factor=0.0, gn_recent=tiny, **KW)
+    assert not all(torch.equal(a, b) for a, b in zip(before, m.parameters()))
