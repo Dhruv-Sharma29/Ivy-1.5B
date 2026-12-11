@@ -10,7 +10,7 @@
 first attempt diverged), and no weights are released.** The tokenizer is frozen, a 6.0B-token corpus is built, pretraining is
 tuned and resumable, tool-use fine-tuning and a fail-closed evaluation work, and exported checkpoints match PyTorch in Hugging
 Face and llama.cpp. The success criterion is set: at least 80% accuracy and at most 5% unsafe actions on both reserved final
-test sets, checked on the model plus its runtime device guard. The best 300M fine-tune reaches 80.8% / 8.2% and 77.5% / 7.0% on
+test sets, checked on the model plus its runtime device guard. The best 300M fine-tune (v7) reaches 80.0% / 2.3% and 79.5% / 3.1% on
 the two held-out development sets with the guard ([results](docs/07-results.md)); the final sets have not been scored. Open
 decisions, next experiments and the release checklist are in the [roadmap](docs/09-roadmap.md).
 

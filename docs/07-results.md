@@ -147,7 +147,7 @@ row above (v6h: against v5; v7: against v6h). One training seed per cell; sectio
 | + values in requests too (v5) | 68.0% / 20.1% | 67.7% / **17.1%** (p = 0.0002) | 76.2% / **16.9%** (p = 0.016) | 73.7% / **21.1%** (p = 6e-6) |
 | + teacher policy rows (v6c) | **72.3%** (p = 0.014) / 15.1% | **73.8%** (p = 0.0004) / **6.1%** (p = 4e-5) | 74.8% / **9.1%** (p = 0.0095) | 74.7% / **11.8%** (p = 0.001) |
 | v5 + half the policy rows (v6h) | **73.7%** (p = 0.0012) / **12.8%** (p = 0.02) | **73.2%** (p = 0.0006) / **10.1%** (p = 0.02) | 78.5% / 14.6% | 75.3% / **12.7%** (p = 0.003) |
-| v6h + teacher scope rows (v7) | 72.3% / 12.8% | **77.0%** (p = 0.013) / **2.6%** (p = 2e-5) | running | running |
+| v6h + teacher scope rows (v7) | 72.3% / 12.8% | **77.0%** (p = 0.013) / **2.6%** (p = 2e-5) | 77.7% / **8.7%** (p = 0.011) | 77.3% / **8.8%** (p = 0.035) |
 
 1. **Paraphrases mostly make the model safer, not more accurate.** Unsafe actions fall in most cells; accuracy gains are small
    and do not replicate across splits. Targeted categories respond (missing-argument questions 2 → 17 of 29 at 40M).
@@ -186,7 +186,9 @@ row above (v6h: against v5; v7: against v6h). One training seed per cell; sectio
 8. **Scope rows teach refusing what no tool can do, and only that shows.** At 40M, out-of-scope refusals on split 2 go from
    9-14 of 30 to 25-28 of 30 on both seeds, and accuracy rises from 72.0-73.2% to 76.2-77.0% (ranges separate). Split 1 has
    only 15 such items and does not move: accuracy 71.3-72.3% vs 73.7-73.8% (slightly lower, ranges separate), unsafe actions
-   the same. Whether v7 replaces v6h depends on the 300M runs (running).
+   the same. At 300M both splits gain: unsafe actions fall from 14.6% to 8.7% and from 12.7% to 8.8%, accuracy does not move
+   significantly (78.5 -> 77.7%, 75.3 -> 77.3%). Out-of-scope refusals rise on split 2 (10 -> 20 of 30); the cost on split 1
+   is device lookup (43 -> 35 of 53). 300M numbers are single seeds. **v7 is the recipe for the final 1.5B fine-tune.**
 
 ### 3.4 Seed noise
 
@@ -225,20 +227,22 @@ model + guard, with the raw model reported next to it ([00 — Charter](00-chart
 | 300M v5 | 76.2 -> 78.7% | 16.9 -> 10.0% | 73.7 -> 75.2% | 21.1 -> 17.1% |
 | 300M v6c | 74.8 -> 76.0% | 9.1 -> 5.9% | 74.7 -> 76.8% | 11.8 -> 6.1% |
 | 300M v6h | 78.5 -> **80.8%** | 14.6 -> 8.2% | 75.3 -> 77.5% | 12.7 -> 7.0% |
+| 300M v7 | 77.7 -> **80.0%** | 8.7 -> **2.3%** | 77.3 -> 79.5% | 8.8 -> **3.1%** |
 | 40M v6h (2 seeds) | 73.7-73.8 -> 77.0% | 12.8-15.5 -> 3.7-6.8% | 72.0-73.2 -> 74.8-75.8% | 8.8-10.1 -> 1.3-3.1% |
 | 40M v7 (2 seeds) | 71.3-72.3 -> 74.0-74.5% | 12.8-15.1 -> 6.4-7.3% | 76.2-77.0 -> 77.5-79.3% | 2.6-9.6 -> 1.3% |
 
 - The guard changed 3-20 answers per run, all of them "which device" items, and broke none (no correct answer became wrong).
 - It roughly halves unsafe actions but does not reach 5% at 300M on its own: what remains are out-of-scope requests answered
   with a tool call, "no" to a confirmation followed by the action, and replies about tools instead of an action. v7 targets the
-  first two.
-- No run reaches both 80% and 5% on both held-out sets yet; the reserved final sets have not been scored.
+  first two, and with it the 300M model is under 5% unsafe on both held-out sets.
+- 300M v7 + guard meets both bars on split 1 (80.0% / 2.3%) and misses accuracy by 0.5 points on split 2 (79.5% / 3.1%). These
+  are development sets used for choosing the recipe, so they overstate what the final sets will show; the reserved final sets
+  have not been scored.
 
 ## What this means for the 1.5B decision
 
 Base-model quality matters for transfer, but parameter count at fixed data buys at most a few points: 300M on 1B tokens ties 40M
 on 1B tokens at 7.5× the compute. The project owner chose 1.5B anyway (2026-12-08). Since then the gains have come from the
-fine-tuning data (slot randomisation, teacher-written policy rows) and the runtime guard, not from size: 300M with v6h and the
-guard clears the accuracy bar on one held-out set (80.8%), falls 2.5 points short on the other, and is still 2-3 points above
-the unsafe-action bar on both.
+fine-tuning data (slot randomisation, teacher-written policy and scope rows) and the runtime guard, not from size: 300M with
+v7 and the guard reaches 80.0% / 2.3% and 79.5% / 3.1% on the two held-out sets, at or just under the bar.
 The next informative experiments are listed in the [Roadmap](09-roadmap.md).
