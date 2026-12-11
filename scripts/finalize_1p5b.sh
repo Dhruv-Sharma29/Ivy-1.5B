@@ -11,7 +11,7 @@
 #      device guard (evals/device_guard.py, decided 2026-12-11; it ships with the model); the raw model is reported next to it.
 # Every step runs under the memory guard. Usage: PYTHONPATH=src sh scripts/finalize_1p5b.sh
 set -u
-BASE=checkpoints/ivy-1.5b-wsd-lr-6e-4
+BASE=checkpoints/ivy-1.5b-wsd-lr-3e-4
 DATA=${DATA:-data/sft/v6c-train.jsonl}
 DATA2=${DATA2:-data/sft/v6c-train-s2.jsonl}
 NAME=${NAME:-1p5b-final}
