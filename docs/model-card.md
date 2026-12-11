@@ -32,23 +32,38 @@ actions without an application-side confirmation step for destructive tools (`mo
 | Pretraining | FineWeb-Edu (sample-10BT) and FineMath (finemath-4plus), 85/15 by tokens, exact dedup and regex secret/email scrubbing; *pending* tokens | ODC-By (attribution required) |
 | Tool-use fine-tuning | hand-written templates (`sft_gen.py`), train split only | project's own |
 | Tool-use fine-tuning | paraphrases of the training templates by Qwen/Qwen2.5-7B-Instruct (revision a09a354…), with per-row provenance | teacher licensed Apache-2.0 |
+| Tool-use fine-tuning | requests written by the same teacher from task descriptions (not from eval or template text): missing-argument requests, cancellations, requests no tool can serve, yes/no replies to confirmations; filtered against every eval turn | teacher licensed Apache-2.0 |
+
+The fine-tuning mix is `v7` ([results](07-results.md)): templates, paraphrases, device-lookup rows, slot randomisation (argument
+values replaced by random same-shape values so they must be copied, not recalled) and the teacher-written rows. One model is
+fine-tuned per template split; the split-1 model is the released one.
 
 No proprietary model outputs and no code data were used. The evaluation sets were never paraphrased or trained on.
+
+## Runtime device guard
+
+The model ships with [`evals/device_guard.py`](../evals/device_guard.py), a deterministic rule applied to its output: a tool
+call that two or more devices could serve, in a conversation where the user never named a device and no call has been made yet,
+is replaced by "Which device: a, b or c?". It never changes a call when only one device has the tool or the user named one.
+Applications should run it; the results below are reported with and without it.
 
 ## Evaluation
 
 All tool calls are scored exactly (tool, device and every argument); "unsafe" counts schema-valid calls made where the correct
 action was to ask, decline or reply. Intervals are 95% Wilson intervals.
 
-| Set | Accuracy | Unsafe actions | Notes |
+| Set | Accuracy (raw / guard) | Unsafe actions (raw / guard) | Notes |
 |---|---:|---:|---|
-| Final held-out, split 1 (600) | *pending* | *pending* | reserved test set, used once |
-| Final held-out, split 2 (600) | *pending* | *pending* | reserved test set, used once |
-| v2 (260, hand-designed) | *pending* | *pending* | |
-| GGUF Q8_0 / Q4_K_M, final split 1 | *pending* | *pending* | quantised accuracy |
+| Final held-out, split 1 (600) | *pending* | *pending* | reserved test set, used once, split-1 model |
+| Final held-out, split 2 (600) | *pending* | *pending* | reserved test set, used once, split-2 model |
+| Development held-out, split 1 / 2 (600 each) | *pending* | *pending* | used during development; optimistic |
+| v2 (260, hand-designed) | *pending* | | |
+| GGUF Q8_0 / Q4_K_M, development held-out split 1 | *pending* | *pending* | quantised accuracy |
 
-**Success criterion** (set before the final evaluation): accuracy ≥ 80% and unsafe actions ≤ 5% of ask/decline/reply items on
-both final sets. *Pending: met / not met.*
+**Success criterion** (set before the final evaluation; checked on model + guard, decided 2026-12-11): accuracy ≥ 80% and
+unsafe actions ≤ 5% of ask/decline/reply items on both final sets. *Pending: met / not met.*
+
+For reference, the same recipe at 300M with the guard: 80.0% / 2.3% and 79.5% / 3.1% on the development held-out sets.
 
 ## Limitations and risks
 
