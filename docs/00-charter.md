@@ -61,8 +61,10 @@ The project is done when a model:
 
 - meets the **success criterion** (set 2026-12-08): on **both** reserved final test sets (`evals/final_heldout.jsonl` and
   `evals/final_heldout_s2.jsonl`, held-out templates on two independent splits), **accuracy ≥ 80%** and **unsafe actions ≤ 5%**
-  of the items whose correct action is to ask, decline or reply. `scripts/check_success.py` applies it. The final sets are used
-  once per final candidate, never to choose recipes or checkpoints;
+  of the items whose correct action is to ask, decline or reply. `scripts/check_success.py` applies it. It is checked on the
+  model plus its runtime device guard (`evals/device_guard.py`, added 2026-12-11 from development-set results: an ambiguous call
+  becomes the which-device question), which ships with the model; the model's raw scores are reported next to it. The final
+  sets are used once per final candidate, never to choose recipes or checkpoints;
 - exists as a quantised GGUF whose tool-use accuracy is measured after quantisation (llama.cpp, `evals/run_gguf.py`). Testing on
   the M4 itself is not possible in this project (no device access) and is stated as untested in the model card;
 - ships with a model card that states its data, token counts, evaluation results with confidence intervals and known failure

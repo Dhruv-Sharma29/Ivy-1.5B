@@ -7,7 +7,8 @@
 #      split. The split-1 model is the released Ivy-1.5B; the split-2 model is the replication;
 #   2) export to Hugging Face format; score each model's development sets (its held-out split; v2) with the KV-cache runner;
 #   3) GGUF f16 / Q8_0 / Q4_K_M of the released model and their held-out accuracy through llama.cpp;
-#   4) the success criterion, ONCE, on the reserved final test sets, each with its own split's model (scripts/check_success.py).
+#   4) the success criterion, ONCE, on the reserved final test sets, each with its own split's model, checked on model + runtime
+#      device guard (evals/device_guard.py, decided 2026-12-11; it ships with the model); the raw model is reported next to it.
 # Every step runs under the memory guard. Usage: PYTHONPATH=src sh scripts/finalize_1p5b.sh
 set -u
 BASE=checkpoints/ivy-1.5b-wsd-lr-6e-4
@@ -36,5 +37,9 @@ for q in q8_0 q4_k_m; do
 done
 $G .venv/bin/python evals/run_hf.py --model "$EXP/$NAME-hf" --scenarios evals/final_heldout.jsonl --out "$SFT/outputs_final_heldout.jsonl" --batch 16 || exit 1
 $G .venv/bin/python evals/run_hf.py --model "$EXP/$NAME-s2-hf" --scenarios evals/final_heldout_s2.jsonl --out "$SFT/outputs_final_heldout_s2.jsonl" --batch 16 || exit 1
-python3 scripts/check_success.py --outputs1 "$SFT/outputs_final_heldout.jsonl" --outputs2 "$SFT/outputs_final_heldout_s2.jsonl" | tee "$SFT/success_check.json"
+for s in final_heldout final_heldout_s2; do
+  python3 scripts/apply_guard.py --scenarios evals/$s.jsonl --outputs "$SFT/outputs_$s.jsonl" --out "$SFT/outputs_${s}_guarded.jsonl"
+done
+python3 scripts/check_success.py --outputs1 "$SFT/outputs_final_heldout.jsonl" --outputs2 "$SFT/outputs_final_heldout_s2.jsonl" > "$SFT/success_check_raw.json"
+python3 scripts/check_success.py --outputs1 "$SFT/outputs_final_heldout_guarded.jsonl" --outputs2 "$SFT/outputs_final_heldout_s2_guarded.jsonl" | tee "$SFT/success_check.json"
 echo "=== finalize end $(date -u +%FT%TZ)"
