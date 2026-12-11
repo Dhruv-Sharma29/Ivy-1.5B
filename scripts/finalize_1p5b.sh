@@ -1,7 +1,8 @@
 #!/bin/sh
 # Turn the pretrained 1.5B base into the evaluated final model. Run once pretraining has finished (DONE marker).
-#   1) one-epoch SFT per template split: DATA (split 1) and DATA2 (split 2), defaults the v6c recipe (templates + paraphrases +
-#      device rows + slot randomisation + teacher policy rows); LR 5e-5 (40M 2e-4 -> 300M 1e-4 -> 1.5B continues the trend),
+#   1) one-epoch SFT per template split: DATA (split 1) and DATA2 (split 2), defaults the v7 recipe (templates + paraphrases +
+#      device rows + slot randomisation + teacher policy rows, one per request + teacher scope rows; chosen 2026-12-11 on 300M
+#      held-out results with the guard: 80.0% / 2.3% and 79.5% / 3.1%, docs/07-results.md); LR 5e-5 (40M 2e-4 -> 300M 1e-4 -> 1.5B continues the trend),
 #      gradient checkpointing. Two models because each split's held-out templates appear in the OTHER split's training data
 #      (350 of 600 split-2 held-out requests share a template with split-1 training), so a model is only scored on its own
 #      split. The split-1 model is the released Ivy-1.5B; the split-2 model is the replication;
@@ -12,8 +13,8 @@
 # Every step runs under the memory guard. Usage: PYTHONPATH=src sh scripts/finalize_1p5b.sh
 set -u
 BASE=checkpoints/ivy-1.5b-wsd-lr-3e-4
-DATA=${DATA:-data/sft/v6c-train.jsonl}
-DATA2=${DATA2:-data/sft/v6c-train-s2.jsonl}
+DATA=${DATA:-data/sft/v7-train.jsonl}
+DATA2=${DATA2:-data/sft/v7-train-s2.jsonl}
 NAME=${NAME:-1p5b-final}
 EXP=checkpoints/exports
 [ -f "$BASE/DONE" ] || { echo "pretraining not finished: $BASE/DONE missing"; exit 1; }
