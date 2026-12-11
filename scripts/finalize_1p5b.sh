@@ -11,8 +11,11 @@
 #   4) the success criterion, ONCE, on the reserved final test sets, each with its own split's model, checked on model + runtime
 #      device guard (evals/device_guard.py, decided 2026-12-11; it ships with the model); the raw model is reported next to it.
 # Every step runs under the memory guard. Usage: PYTHONPATH=src sh scripts/finalize_1p5b.sh
+# Plumbing test without touching the final sets: DRY_RUN=1 stops before step 4, e.g.
+#   DRY_RUN=1 NAME=finalize-dry CONFIG=configs/ivy-40m.json BASE=checkpoints/ivy-40m-scale-1000M-lr-2.4e-3 DATA=... DATA2=... sh ...
 set -u
-BASE=checkpoints/ivy-1.5b-wsd-lr-3e-4
+BASE=${BASE:-checkpoints/ivy-1.5b-wsd-lr-3e-4}
+CONFIG=${CONFIG:-configs/ivy-1.5b.json}
 DATA=${DATA:-data/sft/v7-train.jsonl}
 DATA2=${DATA2:-data/sft/v7-train-s2.jsonl}
 NAME=${NAME:-1p5b-final}
@@ -22,8 +25,8 @@ G="python3 scripts/memguard.py --min-avail-gb 12 --log checkpoints/memguard-fina
 echo "=== finalize start $(date -u +%FT%TZ) data=$DATA data2=$DATA2"
 for pair in "$NAME:$DATA:sft_heldout" "$NAME-s2:$DATA2:sft_heldout_s2"; do
   n=${pair%%:*}; rest=${pair#*:}; d=${rest%%:*}; dev=${rest#*:}
-  $G env EPOCHS=1 GRAD_CKPT=1 BSZ=4 ACCUM=16 DATA="$d" EVALS=" " sh scripts/sft_dryrun.sh "$n" configs/ivy-1.5b.json "$BASE/latest.pt" 5e-5 || exit 1
-  $G .venv/bin/python -m ivy_model.export_hf --config configs/ivy-1.5b.json --ckpt "checkpoints/sft-$n/latest.pt" --out "$EXP/$n-hf" || exit 1
+  $G env EPOCHS=1 GRAD_CKPT=1 BSZ=4 ACCUM=16 DATA="$d" EVALS=" " sh scripts/sft_dryrun.sh "$n" $CONFIG "$BASE/latest.pt" 5e-5 || exit 1
+  $G .venv/bin/python -m ivy_model.export_hf --config $CONFIG --ckpt "checkpoints/sft-$n/latest.pt" --out "$EXP/$n-hf" || exit 1
   for s in $dev v2; do
     f=evals/$s.jsonl; [ -f "$f" ] || f=evals/scenarios_$s.jsonl
     $G .venv/bin/python evals/run_hf.py --model "$EXP/$n-hf" --scenarios "$f" --out "checkpoints/sft-$n/outputs_$s.jsonl" --batch 16 || exit 1
@@ -31,11 +34,12 @@ for pair in "$NAME:$DATA:sft_heldout" "$NAME-s2:$DATA2:sft_heldout_s2"; do
   done
 done
 SFT=checkpoints/sft-$NAME
-$G sh scripts/export_gguf.sh configs/ivy-1.5b.json "$SFT/latest.pt" "$NAME" || exit 1
+$G sh scripts/export_gguf.sh $CONFIG "$SFT/latest.pt" "$NAME" || exit 1
 for q in q8_0 q4_k_m; do
   $G .venv/bin/python evals/run_gguf.py --gguf "$EXP/$NAME-$q.gguf" --scenarios evals/sft_heldout.jsonl --out "$SFT/outputs_sft_heldout_$q.jsonl" --threads 16
   python3 evals/score.py --scenarios evals/sft_heldout.jsonl --outputs "$SFT/outputs_sft_heldout_$q.jsonl" > "$SFT/score_sft_heldout_$q.json"
 done
+[ -n "${DRY_RUN:-}" ] && { echo "=== dry run: stopping before the reserved final sets $(date -u +%FT%TZ)"; exit 0; }
 $G .venv/bin/python evals/run_hf.py --model "$EXP/$NAME-hf" --scenarios evals/final_heldout.jsonl --out "$SFT/outputs_final_heldout.jsonl" --batch 16 || exit 1
 $G .venv/bin/python evals/run_hf.py --model "$EXP/$NAME-s2-hf" --scenarios evals/final_heldout_s2.jsonl --out "$SFT/outputs_final_heldout_s2.jsonl" --batch 16 || exit 1
 for s in final_heldout final_heldout_s2; do
