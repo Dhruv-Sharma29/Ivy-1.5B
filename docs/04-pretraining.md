@@ -13,7 +13,7 @@ deterministic data order.
 | Gradient clipping | global norm 1.0 (the logged `gnorm` is before clipping) |
 | Precision | bf16 autocast, fp32 master weights |
 | Batch | micro-batch × accumulation × 2,048 = 65,536 tokens per step (8 × 4 or 4 × 8) |
-| Peak LR | 2.4e-3 for 40M, 1.2e-3 for 300M (tuned at ~100M tokens); 1.5B untuned |
+| Peak LR | 2.4e-3 for 40M, 1.2e-3 for 300M (tuned at ~100M tokens); 3e-4 for 1.5B (untuned; 6e-4 diverged, see below) |
 
 ## Running
 
@@ -41,17 +41,41 @@ PYTHONPATH=src .venv/bin/python -u -m ivy_model.train --config configs/ivy-300m.
 | `--grad-ckpt` | off | gradient checkpointing per block: less activation memory, ~20% slower |
 | `--schedule`, `--decay-frac` | cosine, 0.2 | `wsd` = warmup, constant LR, cosine decay over the last `decay-frac` of `--steps` |
 | `--precision`, `--attn-block` | bf16, 0 | legacy speed options; keep the defaults on the current stack |
+| `--skip-gnorm-factor` | 0 (off) | skip an update whose gradient norm exceeds this × the median of the last 200 applied steps |
+| `--keep-every`, `--keep-last` | 0 (off), 3 | also keep the checkpoint of every N-th step as `step-NNNNNN.pt` (the last K), for rolling back |
+| `--stop-val-rise` | 0 (off) | exit with code 3 when the validation loss exceeds the best so far by this much |
 
 With the default cosine schedule, choose `--steps` so the schedule spans the whole run: a token budget needs its own run, not a
 checkpoint taken from the middle of a longer one. For open-ended runs (the 1.5B model) use `--schedule wsd`: the learning rate
 stays at its peak until the last `--decay-frac` of `--steps`, so a run can be shortened before its decay begins by resuming with a
 smaller `--steps`; the decay then starts earlier and the run still ends at the floor.
 
+## The 1.5B run
+
+[`scripts/pretrain_1p5b.sh`](../scripts/pretrain_1p5b.sh): `mix-v2` (6.0B tokens), 91,553 steps of 65,536 tokens, WSD schedule
+(warmup 500, decay over the last 20%), micro-batch 4 × accumulation 8 with gradient checkpointing, checkpoint every 100 steps,
+under the memory guard; it resumes automatically after outside kills. About 84 steps per hour, so the full budget takes about 45
+days of uninterrupted training.
+
+**The first attempt diverged.** A power-law fit of the tuned LRs (40M 2.4e-3, 300M 1.2e-3) predicted ~7e-4 for 1.46B, and the
+run used 6e-4. It survived one gradient-norm spike of 43,000 between steps 1,000 and 2,000, then at step 3,321 the norm (normally
+~0.3) jumped to 24 and 302, reached 2.7 million at step 3,331, and the loss rose from 3.4 to 9.4 within 15 steps (validation
+3.41 at step 3,250, 8.95 at step 3,350). Clipping bounds each update but still feeds the spike's direction into Adam's moment
+estimates. Only `latest.pt` was kept, and it was already post-spike, so the run was restarted from scratch on 2026-12-11 (about
+41 hours of training lost; the diverged run stays in `checkpoints/ivy-1.5b-wsd-lr-6e-4` for the record).
+
+The restart uses LR 3e-4 (published 1-1.5B models train at 2-4e-4 with far larger batches than 65k tokens) and three
+safeguards: `--skip-gnorm-factor 8`, `--keep-every 1000 --keep-last 3` and `--stop-val-rise 0.5` (exit 3, which the launcher
+does not retry).
+
 ## Outputs
 
 - `latest.pt`: model and optimizer state, step, tokens seen, config digest and the CPU/CUDA RNG states. Written to a temporary
   file and renamed, so a crash never leaves a half-written checkpoint. About 3.4 GB at 300M (optimizer state included).
-- `metrics.jsonl`: one line per step (`step, loss, gnorm, tokens, lr`) and one per evaluation (`step, val_loss`).
+- `metrics.jsonl`: one line per step (`step, loss, gnorm, tokens, lr`, plus `skipped: true` for a skipped update) and one per
+  evaluation (`step, val_loss`).
+- `step-NNNNNN.pt` with `--keep-every`: hard links to the checkpoint of that step. `latest.pt` is replaced by renaming a new
+  file, so the link keeps the old one without copying it (about 17.5 GB each at 1.5B).
 
 ## Deterministic resume
 
