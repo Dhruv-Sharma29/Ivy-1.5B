@@ -12,7 +12,7 @@ losses to match within ~0.005 and accuracies within a few items.
 ```bash
 python3.12 -m venv .venv
 .venv/bin/pip install --extra-index-url https://download.pytorch.org/whl/cu130 -r requirements.lock.txt
-PYTHONPATH=src .venv/bin/python -m pytest -q     # 88 tests, CPU only
+PYTHONPATH=src .venv/bin/python -m pytest -q     # 108 tests, CPU only
 ```
 
 Use this virtualenv for every step. An older system PyTorch build without support for the GPU architecture was measured 4–5×

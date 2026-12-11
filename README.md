@@ -6,18 +6,19 @@
 > device with exact arguments, a clarifying question, a refusal, or a plain answer. Every part of the model is built here, from
 > the tokenizer to the GGUF file that runs on a laptop, on openly licensed data only.
 
-**Status: the pipeline runs end to end at 40M and 300M parameters; the 1.5B run has not started, and no weights are released.**
-The tokenizer is frozen, a 2.0B-token corpus is built, pretraining is tuned and resumable, tool-use fine-tuning and a fail-closed
-evaluation work, and exported checkpoints match PyTorch in Hugging Face and llama.cpp. What the experiments have *not* shown is
-that a bigger model is worth its cost at this budget: the [results](docs/07-results.md) say the bottleneck is data, and the
-1.5B decision waits on a success criterion that is not yet set. Open decisions, next experiments and the release checklist are
-in the [roadmap](docs/09-roadmap.md).
+**Status: the pipeline runs end to end at 40M and 300M parameters; 1.5B pretraining is running (restarted 2026-12-11 after the
+first attempt diverged), and no weights are released.** The tokenizer is frozen, a 6.0B-token corpus is built, pretraining is
+tuned and resumable, tool-use fine-tuning and a fail-closed evaluation work, and exported checkpoints match PyTorch in Hugging
+Face and llama.cpp. The success criterion is set: at least 80% accuracy and at most 5% unsafe actions on both reserved final
+test sets, checked on the model plus its runtime device guard. The best 300M fine-tune reaches 80.8% / 8.2% and 77.5% / 7.0% on
+the two held-out development sets with the guard ([results](docs/07-results.md)); the final sets have not been scored. Open
+decisions, next experiments and the release checklist are in the [roadmap](docs/09-roadmap.md).
 
-**88 tests, CPU only.** Exact commands for every reported number are in [`RUNBOOK.md`](RUNBOOK.md); the design record is in
+**108 tests, CPU only.** Exact commands for every reported number are in [`RUNBOOK.md`](RUNBOOK.md); the design record is in
 [`docs/`](docs/README.md).
 
 ```console
-$ PYTHONPATH=src .venv/bin/python -m pytest -q                                   # 88 tests, no GPU needed
+$ PYTHONPATH=src .venv/bin/python -m pytest -q                                   # 108 tests, no GPU needed
 $ PYTHONPATH=src .venv/bin/python -m ivy_model.train --config configs/ivy-300m.json --data … --compile --resume
 $ PYTHONPATH=src .venv/bin/python -m ivy_model.sft_gen --n 20000 --split train --out data/sft/v1-train.jsonl
 $ PYTHONPATH=src .venv/bin/python -m ivy_model.sft --config configs/ivy-40m.json --init … --epochs 1
@@ -144,7 +145,8 @@ on 2.47M tokens.
   model size.
 - **The scaling projection** in [`reports/scaling-fit-rough.json`](reports/scaling-fit-rough.json). It extrapolates far beyond
   two sizes and three token budgets; it is a scenario analysis.
-- **On-device behaviour.** GGUF parity is verified on a Linux CPU build, not on the M4 or in quantised form.
+- **On-device behaviour.** GGUF parity is verified on a Linux CPU build, not on the M4; quantised tool-use accuracy is measured
+  only at 40M.
 
 ## Quick start
 
