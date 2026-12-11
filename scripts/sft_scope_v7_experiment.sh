@@ -13,7 +13,7 @@ cat data/sft/v6h-train.jsonl data/sft/scope-teacher.jsonl > data/sft/v7-train.js
 cat data/sft/v6h-train-s2.jsonl data/sft/scope-teacher-s2.jsonl > data/sft/v7-train-s2.jsonl
 for f in data/sft/v7-train.jsonl data/sft/v7-train-s2.jsonl; do
   echo "$f: $(wc -l < $f) rows"
-  .venv/bin/python -m ivy_model.cleaning check-sft "$f" --min-jaccard 0.6 | grep -E '"overlaps"' || exit 1
+  .venv/bin/python -m ivy_model.cleaning check-sft "$f" --min-jaccard 0.6 > /dev/null || { echo "eval overlap in $f"; exit 1; }
 done
 B40=checkpoints/ivy-40m-scale-1000M-lr-2.4e-3/latest.pt
 B300=checkpoints/ivy-300m-scale-1000M-lr-1.2e-3/latest.pt

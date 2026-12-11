@@ -83,12 +83,54 @@ def judge(model, tok, task: str, texts: list[str], batch: int = 64) -> list[bool
     return keep
 
 
-def confirm_row(g: Gen, yes: bool, reply: str) -> tuple[list, list, dict]:
-    """A confirmation context from the split's generator, with the teacher's reply as the last user turn."""
+DELETE_WORDS = re.compile(r"delet|remov|\brm\b|eras|trash|get rid", re.I)
+
+
+def confirm_row(g: Gen, yes: bool, reply: str, guard: dict[str, str] | None = None) -> tuple[list, list, dict]:
+    """A confirmation context from the split's generator, with the teacher's reply as the last user turn. A reply that names
+    deleting ("delete away", "no deleting, keep it") only answers a delete question, never a move or test question. With a
+    guard, contexts whose request overlaps an eval turn are skipped (the template builder drops those rows; ex_confirm alone
+    does not)."""
     while True:
         _, devs, msgs, ans = g.ex_confirm()
-        if (ans["action"] == "tool_call") == yes:
-            return devs, msgs[:2] + [{"role": "user", "content": reply}], ans
+        if (ans["action"] == "tool_call") != yes:
+            continue
+        if DELETE_WORDS.search(reply) and not msgs[1]["content"].startswith("Delete "):
+            continue
+        if guard is not None and find_eval_overlap([msgs[0]["content"]], guard, 0.6):
+            continue
+        return devs, msgs[:2] + [{"role": "user", "content": reply}], ans
+
+
+def write_rows(out_dir: Path, kept: dict[str, list[str]], per_task: int, seed: int, prov: dict) -> None:
+    guard = {k: v for k, v in load_guard_all().items() if len(words(v)) >= 3}
+    for salt, suffix in [("", ""), ("s2", "-s2")]:
+        g = Gen(seed, "train", salt)
+        out = out_dir / f"scope-teacher{suffix}.jsonl"
+        n = 0
+        with open(out, "w") as f:
+            for task, texts in kept.items():
+                for t in texts[:per_task]:
+                    if task == "unsupported":
+                        kind, devs, msgs = "decline", g.devices(n=g.r.choice([1, 2])), [{"role": "user", "content": t}]
+                        ans = {"action": "decline", "reason": DECLINE_REASON}
+                    else:
+                        kind = "confirm"
+                        devs, msgs, ans = confirm_row(g, task == "confirm_yes", t, guard)
+                    f.write(json.dumps({"kind": kind + "+teacher", "devices": devs, "messages": msgs, "answer": ans,
+                                        "provenance": {**prov, "task": task}}, ensure_ascii=False) + "\n")
+                    n += 1
+        print(f"{out}: {n} rows", flush=True)
+
+
+def rebuild(out_dir: Path, seed: int) -> None:
+    """Re-pair the kept texts with fresh contexts (after a pairing fix) without rerunning the teacher."""
+    rows = [json.loads(l) for l in (out_dir / "scope-teacher.jsonl").read_text().splitlines() if l.strip()]
+    kept: dict[str, list[str]] = {t: [] for t in TASKS}
+    for r in rows:
+        kept[r["provenance"]["task"]].append(r["messages"][-1]["content"])
+    prov = {k: v for k, v in rows[0]["provenance"].items() if k != "task"}
+    write_rows(out_dir, kept, max(map(len, kept.values())), seed, prov)
 
 
 def main() -> None:
@@ -98,7 +140,11 @@ def main() -> None:
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--n", type=int, default=25)
     ap.add_argument("--seed", type=int, default=1234)
+    ap.add_argument("--rebuild", action="store_true", help="re-pair the texts in existing outputs with new contexts (no teacher)")
     a = ap.parse_args()
+    if a.rebuild:
+        rebuild(Path(a.out_dir), a.seed)
+        return
 
     import torch
     from huggingface_hub import HfApi, hf_hub_download
@@ -145,23 +191,7 @@ def main() -> None:
                     kept[task].append(m)
             print(f"{task}: {len(kept[task])} kept", flush=True)
 
-    for salt, suffix in [("", ""), ("s2", "-s2")]:
-        g = Gen(a.seed, "train", salt)
-        out = Path(a.out_dir) / f"scope-teacher{suffix}.jsonl"
-        n = 0
-        with open(out, "w") as f:
-            for task, texts in kept.items():
-                for t in texts[: a.per_task]:
-                    if task == "unsupported":
-                        kind, devs, msgs = "decline", g.devices(n=g.r.choice([1, 2])), [{"role": "user", "content": t}]
-                        ans = {"action": "decline", "reason": DECLINE_REASON}
-                    else:
-                        kind = "confirm"
-                        devs, msgs, ans = confirm_row(g, task == "confirm_yes", t)
-                    f.write(json.dumps({"kind": kind + "+teacher", "devices": devs, "messages": msgs, "answer": ans,
-                                        "provenance": {**prov, "task": task}}, ensure_ascii=False) + "\n")
-                    n += 1
-        print(f"{out}: {n} rows", flush=True)
+    write_rows(Path(a.out_dir), kept, a.per_task, a.seed, prov)
     print(json.dumps({"kept_per_task": {t: min(len(v), a.per_task) for t, v in kept.items()}, **stats, **prov}), flush=True)
 
 

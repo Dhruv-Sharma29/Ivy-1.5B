@@ -30,3 +30,10 @@ def test_confirm_rows_end_with_the_reply_and_matching_label():
     assert ans == {"action": "decline", "reason": "Okay, cancelled."}
     devs, msgs, ans = TS.confirm_row(g, True, "sure thing")
     assert ans["action"] == "tool_call" and ans["device"] == devs[0]["id"]
+
+
+def test_replies_that_name_deleting_only_answer_delete_questions():
+    g = Gen(1234, "train", "")
+    for _ in range(20):
+        _, msgs, _ = TS.confirm_row(g, True, "alright, delete away")
+        assert msgs[1]["content"].startswith("Delete ")
