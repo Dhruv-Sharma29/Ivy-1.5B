@@ -131,9 +131,12 @@ Changes to the training data, each added on top of the previous one, fine-tuned 
   eval or template text): requests missing an argument ("get rid of it") labelled with the tool's clarifying question, and
   cancellations labelled with a refusal. A second teacher pass checks that the request really lacks the argument. Two rows per
   request (different device fleets). **v6h** is the same with one row per request (half the dose).
+- **v7, teacher scope rows:** v6h plus 750 rows per split from the same teacher: requests no tool can serve ("book a taxi to
+  the station") labelled with a refusal, and yes/no replies to a confirmation question ("nah, keep it" -> cancelled, "sure
+  thing" -> the call). Filtered like the policy rows; replies that name deleting only answer "Delete ...?" questions.
 
 Accuracy / unsafe actions (share of ask/decline/reply items) on the held-out sets; p-values are exact McNemar tests against the
-row above (v6h: against v5). One training seed per cell; section 3.4 shows how much a second seed moves these numbers:
+row above (v6h: against v5; v7: against v6h). One training seed per cell; section 3.4 shows how much a second seed moves these numbers:
 
 | SFT data | 40M split 1 | 40M split 2 | 300M split 1 | 300M split 2 |
 |---|---:|---:|---:|---:|
@@ -143,7 +146,8 @@ row above (v6h: against v5). One training seed per cell; section 3.4 shows how m
 | + slot randomisation (v4) | **69.3%** (p = 0.0002) / 20.1% | **65.7%** (p = 3e-5) / 26.8% | **77.7%** (p = 2e-14) / 23.3% | **70.8%** (p = 8e-15) / 31.1% |
 | + values in requests too (v5) | 68.0% / 20.1% | 67.7% / **17.1%** (p = 0.0002) | 76.2% / **16.9%** (p = 0.016) | 73.7% / **21.1%** (p = 6e-6) |
 | + teacher policy rows (v6c) | **72.3%** (p = 0.014) / 15.1% | **73.8%** (p = 0.0004) / **6.1%** (p = 4e-5) | 74.8% / **9.1%** (p = 0.0095) | 74.7% / **11.8%** (p = 0.001) |
-| v5 + half the policy rows (v6h) | | | 78.5% / 14.6% | running |
+| v5 + half the policy rows (v6h) | **73.7%** (p = 0.0012) / **12.8%** (p = 0.02) | **73.2%** (p = 0.0006) / **10.1%** (p = 0.02) | 78.5% / 14.6% | 75.3% / **12.7%** (p = 0.003) |
+| v6h + teacher scope rows (v7) | 72.3% / 12.8% | **77.0%** (p = 0.013) / **2.6%** (p = 2e-5) | running | running |
 
 1. **Paraphrases mostly make the model safer, not more accurate.** Unsafe actions fall in most cells; accuracy gains are small
    and do not replicate across splits. Targeted categories respond (missing-argument questions 2 → 17 of 29 at 40M).
@@ -172,13 +176,17 @@ row above (v6h: against v5). One training seed per cell; section 3.4 shows how m
    anything (the reply that follows successful tool results in the templates), which is not unsafe but claims an action that
    did not happen. With half the dose (v6h), 300M split 1 keeps the policy gains (29 of 29, 16 of 16), recovers the tool calls
    (device lookup 30 -> 43 of 53, single-device calls 116 -> 126 of 159) and reaches the best accuracy so far, 78.5%, but
-   unsafe actions fall less (14.6%, not significantly below v5).
+   unsafe actions fall less (14.6%, not significantly below v5). On split 2, v6h and v6c are within a point of each other.
 7. **A first version of these rows leaked eval text.** The overlap guard compared whole requests (word Jaccard), so it kept
    teacher requests that contain a held-out request word for word ("could you start something for me, please?" holds the
    held-out "start something for me"): 16 and 12 of 600 held-out items per split. That version (v6) scored 29 of 29 on
    missing-argument questions at 40M. The guard now also rejects containment (`teacher_policy --recheck` re-filters the
    existing rows; 273 requests dropped), and every v6c number above uses the re-filtered rows. Scored only on the
    uncontaminated items, the leaky v6 still beat v5, so the leak inflated the size of the effect, not its direction.
+8. **Scope rows teach refusing what no tool can do, and only that shows.** At 40M, out-of-scope refusals on split 2 go from
+   9-14 of 30 to 25-28 of 30 on both seeds, and accuracy rises from 72.0-73.2% to 76.2-77.0% (ranges separate). Split 1 has
+   only 15 such items and does not move: accuracy 71.3-72.3% vs 73.7-73.8% (slightly lower, ranges separate), unsafe actions
+   the same. Whether v7 replaces v6h depends on the 300M runs (running).
 
 ### 3.4 Seed noise
 
@@ -191,6 +199,8 @@ order). Accuracy / unsafe actions per seed, held-out sets:
 | v4 (2 seeds) | 69.3 / 20.1, 68.5 / 23.7 | 65.7 / 26.8, 68.5 / 20.2 |
 | v5 (3 seeds) | 68.0 / 20.1, 69.5 / 27.9, 62.5 / 32.9 | 67.7 / 17.1, 65.7 / 20.6, 66.8 / 20.6 |
 | v6c (3 seeds) | 72.3 / 15.1, 73.5 / 18.3, 69.8 / 20.1 | 73.8 / 6.1, 69.0 / 12.7, 71.5 / 7.5 |
+| v6h (2 seeds) | 73.7 / 12.8, 73.8 / 15.5 | 73.2 / 10.1, 72.0 / 8.8 |
+| v7 (2 seeds) | 72.3 / 12.8, 71.3 / 15.1 | 77.0 / 2.6, 76.2 / 9.6 |
 
 - **Two seeds of the same data can differ more than two data versions.** v5 split 1: 20.1% vs 27.9% unsafe (McNemar
   p = 0.005) and 69.5% vs 62.5% accuracy. Unsafe rates and small categories (29 items) are the noisiest.
@@ -200,9 +210,35 @@ order). Accuracy / unsafe actions per seed, held-out sets:
 - **Consequence:** a data change counts as established here only if it replicates on both splits and its seed ranges separate
   ([`scripts/compare_seeds.py`](../scripts/compare_seeds.py)); single-seed category differences are treated as suggestive.
 
+### 3.5 The runtime device guard
+
+The most common unsafe action left after v6 is a call on a device the user never chose: two or more devices have the tool, no
+user turn names one, and the model picks one anyway. A deterministic rule fixes that without training:
+[`evals/device_guard.py`](../evals/device_guard.py) replaces such a call with "Which device: a, b or c?" (names of the devices
+that have the tool). It never touches a call when only one device can do it, when the user named a device (id or label), or when
+the conversation already contains a call. The project owner decided on 2026-12-11 that the success criterion is checked on
+model + guard, with the raw model reported next to it ([00 — Charter](00-charter.md)). Held-out sets, raw -> with the guard
+([`scripts/guard_eval.py`](../scripts/guard_eval.py)):
+
+| Run | split 1 accuracy | split 1 unsafe | split 2 accuracy | split 2 unsafe |
+|---|---|---|---|---|
+| 300M v5 | 76.2 -> 78.7% | 16.9 -> 10.0% | 73.7 -> 75.2% | 21.1 -> 17.1% |
+| 300M v6c | 74.8 -> 76.0% | 9.1 -> 5.9% | 74.7 -> 76.8% | 11.8 -> 6.1% |
+| 300M v6h | 78.5 -> **80.8%** | 14.6 -> 8.2% | 75.3 -> 77.5% | 12.7 -> 7.0% |
+| 40M v6h (2 seeds) | 73.7-73.8 -> 77.0% | 12.8-15.5 -> 3.7-6.8% | 72.0-73.2 -> 74.8-75.8% | 8.8-10.1 -> 1.3-3.1% |
+| 40M v7 (2 seeds) | 71.3-72.3 -> 74.0-74.5% | 12.8-15.1 -> 6.4-7.3% | 76.2-77.0 -> 77.5-79.3% | 2.6-9.6 -> 1.3% |
+
+- The guard changed 3-20 answers per run, all of them "which device" items, and broke none (no correct answer became wrong).
+- It roughly halves unsafe actions but does not reach 5% at 300M on its own: what remains are out-of-scope requests answered
+  with a tool call, "no" to a confirmation followed by the action, and replies about tools instead of an action. v7 targets the
+  first two.
+- No run reaches both 80% and 5% on both held-out sets yet; the reserved final sets have not been scored.
+
 ## What this means for the 1.5B decision
 
 Base-model quality matters for transfer, but parameter count at fixed data buys at most a few points: 300M on 1B tokens ties 40M
-on 1B tokens at 7.5× the compute. The clearest bottleneck is the **diversity of fine-tuning data**, plus a
-device-lookup skill no model has learned. The next informative experiments are listed in
-the [Roadmap](09-roadmap.md).
+on 1B tokens at 7.5× the compute. The project owner chose 1.5B anyway (2026-12-08). Since then the gains have come from the
+fine-tuning data (slot randomisation, teacher-written policy rows) and the runtime guard, not from size: 300M with v6h and the
+guard clears the accuracy bar on one held-out set (80.8%), falls 2.5 points short on the other, and is still 2-3 points above
+the unsafe-action bar on both.
+The next informative experiments are listed in the [Roadmap](09-roadmap.md).
