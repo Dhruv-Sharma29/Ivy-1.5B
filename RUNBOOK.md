@@ -12,7 +12,7 @@ losses to match within ~0.005 and accuracies within a few items.
 ```bash
 python3.12 -m venv .venv
 .venv/bin/pip install --extra-index-url https://download.pytorch.org/whl/cu130 -r requirements.lock.txt
-PYTHONPATH=src .venv/bin/python -m pytest -q     # 117 tests, CPU only
+PYTHONPATH=src .venv/bin/python -m pytest -q     # 118 tests, CPU only
 ```
 
 Use this virtualenv for every step. An older system PyTorch build without support for the GPU architecture was measured 4–5×
@@ -121,6 +121,13 @@ scored with the model fine-tuned on its own split: a split's held-out templates 
 PYTHONPATH=src .venv/bin/python evals/run_model.py --config CFG --ckpt CKPT_SPLIT1 --scenarios evals/final_heldout.jsonl --out out_final_heldout.jsonl
 PYTHONPATH=src .venv/bin/python evals/run_model.py --config CFG --ckpt CKPT_SPLIT2 --scenarios evals/final_heldout_s2.jsonl --out out_final_heldout_s2.jsonl
 python3 scripts/check_success.py --outputs1 out_final_heldout.jsonl --outputs2 out_final_heldout_s2.jsonl
+```
+
+Release folder for Hugging Face (after the model card's *pending* sections are filled in; nothing is uploaded):
+
+```bash
+python3 scripts/prepare_hf_release.py --name 1p5b-final --out checkpoints/release/ivy-1.5b
+hf upload <user>/ivy-1.5b checkpoints/release/ivy-1.5b .     # with your own `hf auth login`
 ```
 
 ## 6. Kaggle datasets and notebook

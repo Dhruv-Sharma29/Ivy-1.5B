@@ -14,11 +14,11 @@ test sets, checked on the model plus its runtime steps (a device guard and argum
 (v7) reaches 85.3% / 2.3% and 82.5% / 3.1% on the two held-out development sets with them ([results](docs/07-results.md)); the final sets have not been scored. Open
 decisions, next experiments and the release checklist are in the [roadmap](docs/09-roadmap.md).
 
-**117 tests, CPU only.** Exact commands for every reported number are in [`RUNBOOK.md`](RUNBOOK.md); the design record is in
+**118 tests, CPU only.** Exact commands for every reported number are in [`RUNBOOK.md`](RUNBOOK.md); the design record is in
 [`docs/`](docs/README.md).
 
 ```console
-$ PYTHONPATH=src .venv/bin/python -m pytest -q                                   # 117 tests, no GPU needed
+$ PYTHONPATH=src .venv/bin/python -m pytest -q                                   # 118 tests, no GPU needed
 $ PYTHONPATH=src .venv/bin/python -m ivy_model.train --config configs/ivy-300m.json --data … --compile --resume
 $ PYTHONPATH=src .venv/bin/python -m ivy_model.sft_gen --n 20000 --split train --out data/sft/v1-train.jsonl
 $ PYTHONPATH=src .venv/bin/python -m ivy_model.sft --config configs/ivy-40m.json --init … --epochs 1
