@@ -33,6 +33,9 @@ This notebook reproduces every result from the dataset files.
 2. **Scaling**: is a bigger model or more data the better use of compute?
 3. **Tool-use fine-tuning**: does the model *understand* requests, or match templates it has seen?
 4. **Fine-tuning data**: do teacher paraphrases, device-lookup rows and randomised argument values help on unseen phrasings?
+5. **Seeds, policy rows and runtime steps**: which data changes survive a second seed, and what do two small deterministic
+   runtime steps add?
+6. **The 1.5B run**: a divergence at LR 6e-4 and the restart.
 
 Code and full build log: https://github.com/Dhruv-Sharma29/Ivy-1.5b
 """)
@@ -523,6 +526,154 @@ md("""
 """)
 
 md("""
+## 5. Seeds, policy rows and runtime steps
+
+Three more data versions, each on top of the previous one:
+
+- **v5**: v4, with argument values also randomised in rows whose answer is a question or a refusal (so an unfamiliar value no
+  longer predicts "make the call");
+- **v6c / v6h**: v5 plus requests written by the teacher from a task description: requests missing an argument, labelled with
+  the clarifying question, and cancellations (v6c: 2 rows per request; v6h: 1);
+- **v7**: v6h plus teacher-written requests no tool can serve (refuse) and yes/no replies to a confirmation question.
+
+Single runs turned out to be misleading, so the 40M fine-tunes were repeated with other seeds (the seed changes the data order).
+Each dot is one seed.
+""")
+
+code("""
+VERSIONS = ["v4", "v5", "v6c", "v6h", "v7"]
+SPLITS = {1: "sft_heldout", 2: "sft_heldout_s2"}
+
+
+def seed_runs(size, v, split):
+    base = f"sft-{size}-1b-{v}{'train' if split == 1 else 's2'}-1ep"
+    return [r for r in runs.run if r == base or r.startswith(base + "-seed")]
+
+
+def acc_unsafe(run, s, post=None):
+    items = per_item(run, s)
+    non_call = sum(x["expected"]["action"] != "tool_call" for x in scen[s])
+    a = u = 0
+    for o, x in items.values():
+        o = post(o, x) if post and o is not None else o
+        a += correct(o, x); u += unsafe(o, x)
+    return 100 * a / len(items), 100 * u / non_call
+
+
+fig, axes = plt.subplots(1, 2, figsize=(11, 4.2))
+table = []
+for split, col, dx in [(1, C1, -0.12), (2, C2, 0.12)]:
+    for i, v in enumerate(VERSIONS):
+        pts = [acc_unsafe(r, SPLITS[split]) for r in seed_runs("40m", v, split)]
+        for ax, k in zip(axes, (0, 1)):
+            ax.scatter([i + dx] * len(pts), [p[k] for p in pts], s=36, color=col, edgecolor=SURFACE, linewidth=1.5, zorder=3,
+                       label=f"split {split}" if i == 0 else None)
+            ax.hlines(sum(p[k] for p in pts) / len(pts), i + dx - 0.09, i + dx + 0.09, color=INK2, linewidth=1.5, zorder=2)
+        table.append({"version": v, "split": split, "seeds": len(pts),
+                      "accuracy per seed": " ".join(f"{p[0]:.1f}" for p in pts),
+                      "unsafe per seed": " ".join(f"{p[1]:.1f}" for p in pts)})
+for ax, t in zip(axes, ("40M held-out accuracy (%), dots = seeds, bar = mean", "40M unsafe actions (% of ask/decline/reply items)")):
+    ax.set_xticks(range(len(VERSIONS)), VERSIONS); ax.set_title(t, fontsize=10)
+axes[0].legend(loc="lower right", fontsize=8)
+plt.tight_layout(); plt.show()
+pd.DataFrame(table)
+""")
+
+md("""
+- **Two seeds of the same data can differ more than two data versions**: v5 split 1 ranges from 20% to 33% unsafe actions.
+  A change counts here only if it holds on both splits and the seed ranges do not overlap.
+- **What survives**: the teacher policy rows (v6c, v6h) are more accurate than v5 on both splits, and they make the model ask
+  for missing arguments and honour cancellations on every seed. v5's own single-seed gains did not replicate.
+- **v7 helps where it is tested**: split 2 has 30 out-of-scope requests and v7 refuses 25–28 of them (v6h: 9–14); split 1 has
+  only 15 and barely moves.
+
+### 5.1 At 300M, and with the runtime steps
+
+Two deterministic steps run on the model's output in the app (`evals/device_guard.py`): the **device guard** turns a call that
+several devices could serve, when the user never named one, into "Which device: a, b or c?"; **argument normalisation** trims
+argument values and takes the user's capitalisation when the request contains the value. Both only use what the app has at run
+time. The project's success criterion (accuracy at least 80% and unsafe actions at most 5% on both held-out splits) is checked on
+model + runtime steps; the raw model is always reported next to it.
+""")
+
+code("""
+import sys
+sys.path.insert(0, str(DATA / "evals"))
+from device_guard import guard, runtime
+
+table = []
+for v in VERSIONS:
+    row = {"300M data": v}
+    for split, s in SPLITS.items():
+        run = seed_runs("300m", v, split)[0]
+        for label, post in (("raw", None), ("guard", guard), ("guard+norm", runtime)):
+            a, u = acc_unsafe(run, s, post)
+            row[f"split {split} {label}"] = f"{a:.1f} / {u:.1f}"
+    table.append(row)
+print("accuracy % / unsafe %")
+pd.DataFrame(table)
+""")
+
+code("""
+# where the runtime steps act: v7 at 300M, both splits
+fig, axes = plt.subplots(1, 2, figsize=(11, 3.8), sharey=False)
+for ax, (split, s) in zip(axes, SPLITS.items()):
+    run = seed_runs("300m", "v7", split)[0]
+    vals = [acc_unsafe(run, s, post) for post in (None, guard, runtime)]
+    xs = range(3)
+    ax.plot(xs, [v[0] for v in vals], marker="o", color=C1, label="accuracy")
+    ax.plot(xs, [v[1] for v in vals], marker="o", color=C2, label="unsafe actions")
+    for k, col in ((0, C1), (1, C2)):
+        for x, v in zip(xs, vals):
+            ax.annotate(f"{v[k]:.1f}", (x, v[k]), xytext=(0, 8), textcoords="offset points", ha="center", fontsize=9, color=INK2)
+    ax.axhline(80, color=C1, linewidth=0.8, linestyle=":"); ax.axhline(5, color=C2, linewidth=0.8, linestyle=":")
+    ax.set_xticks(xs, ["raw model", "+ device guard", "+ normalisation"]); ax.set_ylim(0, 100)
+    ax.set_title(f"300M v7, split {split} held-out (%); dotted = 80% / 5% bars", fontsize=10)
+axes[0].legend(loc="center left", fontsize=8)
+plt.tight_layout(); plt.show()
+""")
+
+md("""
+- At 300M, v7 cuts unsafe actions on both splits before any runtime step (14.6 -> 8.7% and 12.7 -> 8.8% against v6h).
+- The guard removes most remaining unsafe actions; normalisation fixes copying slips (`" Chrome"`, `~/school` for `~/School`):
+  +5.3 and +3.0 points, without breaking a single correct answer.
+- **Caveat**: these sets chose the recipe and inspired the normalisation, so the numbers are optimistic. The final model is
+  checked once on two reserved test sets that are not in this dataset.
+
+## 6. The 1.5B run
+
+The final model has 1.46B parameters and trains on 6.0B tokens (`mix-v2`), with a warmup-stable-decay schedule. The first
+attempt used LR 6e-4, extrapolated from the tuned 40M and 300M rates.
+""")
+
+code("""
+t6, v6 = metrics("ivy-1.5b-wsd-lr-6e-4")
+t3, v3 = metrics("ivy-1.5b-wsd-lr-3e-4")
+fig, axes = plt.subplots(1, 2, figsize=(11, 4.2))
+ax = axes[0]
+ax.plot(v6.tokens / 1e9, v6.val_loss, color=C2, marker="o", markersize=3, label="LR 6e-4 (diverged)")
+ax.plot(v3.tokens / 1e9, v3.val_loss, color=C1, label="LR 3e-4 (restart, in progress)")
+ax.set_ylim(2.5, 9.5); ax.set_xlabel("tokens (billions)"); ax.set_title("1.5B validation loss", fontsize=10); ax.legend(fontsize=8)
+ax = axes[1]
+w = t6[(t6.step > 3000)]
+ax.semilogy(w.step, w.gnorm, color=C2, linewidth=1.2)
+ax.axvline(3329, color=MUTED, linewidth=0.8, linestyle=":")
+ax.annotate("loss 3.4 -> 9.4", (3335, w.gnorm.max()), xytext=(8, -4), textcoords="offset points", fontsize=9, color=INK2)
+ax.set_xlabel("step"); ax.set_title("LR 6e-4: gradient norm before clipping (log scale)", fontsize=10)
+plt.tight_layout(); plt.show()
+skipped = t3[t3["skipped"].eq(True)] if "skipped" in t3 else t3.iloc[:0]
+print(f"restart: {int(t3.step.max()):,} steps so far, {len(skipped)} updates skipped "
+      f"(gradient norm > 8x the recent median), median skipped norm {skipped.gnorm.median():.1f}")
+""")
+
+md("""
+- At LR 6e-4 the gradient norm (normally ~0.3) jumped to 24 and 302 at step 3,321 and reached 2.7 million ten steps later; the
+  loss climbed from 3.4 to 9.4. Clipping bounds each update, but the spike still enters Adam's moment estimates.
+- The restart uses LR 3e-4 and **skips** any update whose gradient norm exceeds 8x the recent median, keeping Adam's state clean.
+  The skips are rare and isolated, and the run is already below the first attempt's best validation loss.
+""")
+
+md("""
 ## Takeaways
 
 - **LR**: optimum inside the tested range for both sizes; smaller models want higher LR.
@@ -530,12 +681,18 @@ md("""
 - **Tool use**: template-trained small models score ~92% on familiar phrasing and ~45–57% on unseen phrasing. On unseen phrasings
   300M never beats 40M; other comparisons flip between template splits. The bottleneck is **data diversity** (and a device-lookup
   skill), not parameter count, at least up to an under-trained 300M.
-- **Fine-tuning data**: teacher paraphrases reduce unsafe actions; randomised argument values are the largest accuracy gain so far
+- **Fine-tuning data**: teacher paraphrases reduce unsafe actions; randomised argument values are the largest accuracy gain
   (+7 to +9 points on unseen phrasings), but every shortcut the data allows, the model takes: each fix needs its side effects
   checked on held-out categories, not just the headline number.
+- **Seeds**: a second seed can move unsafe actions by 8 points. Teacher-written policy rows are the change that survives seeds
+  and splits; v7 adds out-of-scope refusals.
+- **Runtime steps**: a device guard and argument normalisation take 300M v7 to 85.3% / 2.3% and 82.5% / 3.1% on the held-out
+  sets, past the project's bar on development data.
+- **1.5B**: LR 6e-4 diverged; the restart at 3e-4 with spike skipping is stable so far.
 
-**Limits**: one seed per configuration (except one replicate); one author wrote both templates and evals, so even "held-out" is
-closer to the training data than real users would be; recipes were compared on two template splits only.
+**Limits**: 300M runs are single seeds and 40M has 2–3; one author wrote both templates and evals, so even "held-out" is closer
+to the training data than real users would be; the held-out sets chose the recipe, so their numbers are optimistic; recipes
+were compared on two template splits only.
 """)
 
 nb = nbf.v4.new_notebook()
