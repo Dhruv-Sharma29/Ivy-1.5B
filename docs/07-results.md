@@ -239,10 +239,35 @@ model + guard, with the raw model reported next to it ([00 — Charter](00-chart
   are development sets used for choosing the recipe, so they overstate what the final sets will show; the reserved final sets
   have not been scored.
 
+### 3.6 Argument normalisation
+
+After the guard, the largest error class at 300M v7 is a correct tool and device with a wrong argument (51 and 56 items). A
+third of those are slips in a copied value: a leading space (`" Chrome"`, `" presentation.log"`: the model copies the
+space-prefixed token from the request) or capitalisation (`~/school/...` for the requested `~/School/...`: the template data
+holds `~/school/` 491 times and never `~/School/`, so the memorised value beats copying). Split 1: 25 case-only, 11
+whitespace-only; split 2: 4, 4 and 11 with both.
+
+A second runtime step (`normalise_args` in [`evals/device_guard.py`](../evals/device_guard.py)) trims argument values and, when
+a value appears in a user turn with different capitalisation, takes the user's text. The project owner decided on 2026-12-14
+to include it in the checked system, like the guard. It was designed from these development errors, so its gain here is an
+optimistic estimate. Held-out sets, raw -> device guard -> guard + normalisation
+([`scripts/guard_eval.py`](../scripts/guard_eval.py); `--guard-only` for the middle column):
+
+| 300M | split 1 accuracy | split 1 unsafe | split 2 accuracy | split 2 unsafe |
+|---|---|---|---|---|
+| v6c | 74.8 -> 76.0 -> 80.3% | 9.1 -> 5.9 -> 5.9% | 74.7 -> 76.8 -> 78.5% | 11.8 -> 6.1 -> 6.1% |
+| v6h | 78.5 -> 80.8 -> 84.5% | 14.6 -> 8.2 -> 8.2% | 75.3 -> 77.5 -> 79.3% | 12.7 -> 7.0 -> 7.0% |
+| v7 | 77.7 -> 80.0 -> **85.3%** | 8.7 -> 2.3 -> **2.3%** | 77.3 -> 79.5 -> **82.5%** | 8.8 -> 3.1 -> **3.1%** |
+
+- Normalisation broke no correct answer in any run and does not change unsafe actions (it only edits argument values).
+- It does not change the recipe ranking: v7 stays best on both splits.
+- The remaining errors are real: other wrong values (mostly search queries), the wrong tool on named-device requests (17 on
+  split 2), and asking which device when only one device has the tool (12 and 10 items, the model's own question).
+
 ## What this means for the 1.5B decision
 
 Base-model quality matters for transfer, but parameter count at fixed data buys at most a few points: 300M on 1B tokens ties 40M
 on 1B tokens at 7.5× the compute. The project owner chose 1.5B anyway (2026-12-08). Since then the gains have come from the
-fine-tuning data (slot randomisation, teacher-written policy and scope rows) and the runtime guard, not from size: 300M with
-v7 and the guard reaches 80.0% / 2.3% and 79.5% / 3.1% on the two held-out sets, at or just under the bar.
+fine-tuning data (slot randomisation, teacher-written policy and scope rows) and the runtime steps, not from size: 300M with
+v7 and the runtime steps reaches 85.3% / 2.3% and 82.5% / 3.1% on the two held-out sets, above the bar on development data.
 The next informative experiments are listed in the [Roadmap](09-roadmap.md).

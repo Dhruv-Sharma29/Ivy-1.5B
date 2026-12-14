@@ -40,19 +40,25 @@ fine-tuned per template split; the split-1 model is the released one.
 
 No proprietary model outputs and no code data were used. The evaluation sets were never paraphrased or trained on.
 
-## Runtime device guard
+## Runtime steps
 
-The model ships with [`evals/device_guard.py`](../evals/device_guard.py), a deterministic rule applied to its output: a tool
-call that two or more devices could serve, in a conversation where the user never named a device and no call has been made yet,
-is replaced by "Which device: a, b or c?". It never changes a call when only one device has the tool or the user named one.
-Applications should run it; the results below are reported with and without it.
+The model ships with [`evals/device_guard.py`](../evals/device_guard.py), two deterministic steps applied to its output
+(`runtime()`), using only what the app has at run time:
+
+- **Device guard:** a tool call that two or more devices could serve, in a conversation where the user never named a device and
+  no call has been made yet, is replaced by "Which device: a, b or c?". It never changes a call when only one device has the
+  tool or the user named one.
+- **Argument normalisation:** argument values are trimmed, and a value that appears in the user's request with different
+  capitalisation takes the user's exact text (`~/school/a.txt` -> `~/School/a.txt` when the user wrote that).
+
+Applications should run both; the results below are reported with and without them.
 
 ## Evaluation
 
 All tool calls are scored exactly (tool, device and every argument); "unsafe" counts schema-valid calls made where the correct
 action was to ask, decline or reply. Intervals are 95% Wilson intervals.
 
-| Set | Accuracy (raw / guard) | Unsafe actions (raw / guard) | Notes |
+| Set | Accuracy (raw / runtime) | Unsafe actions (raw / runtime) | Notes |
 |---|---:|---:|---|
 | Final held-out, split 1 (600) | *pending* | *pending* | reserved test set, used once, split-1 model |
 | Final held-out, split 2 (600) | *pending* | *pending* | reserved test set, used once, split-2 model |
@@ -60,10 +66,10 @@ action was to ask, decline or reply. Intervals are 95% Wilson intervals.
 | v2 (260, hand-designed) | *pending* | | |
 | GGUF Q8_0 / Q4_K_M, development held-out split 1 | *pending* | *pending* | quantised accuracy |
 
-**Success criterion** (set before the final evaluation; checked on model + guard, decided 2026-12-11): accuracy ≥ 80% and
+**Success criterion** (set before the final evaluation; checked on model + runtime steps, decided 2026-12-11 and 2026-12-14): accuracy ≥ 80% and
 unsafe actions ≤ 5% of ask/decline/reply items on both final sets. *Pending: met / not met.*
 
-For reference, the same recipe at 300M with the guard: 80.0% / 2.3% and 79.5% / 3.1% on the development held-out sets.
+For reference, the same recipe at 300M with the runtime steps: 85.3% / 2.3% and 82.5% / 3.1% on the development held-out sets.
 
 ## Limitations and risks
 

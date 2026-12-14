@@ -11,7 +11,7 @@ Where the project stands, what is undecided, and what must happen before any pub
 | Architecture and export | done; HF and GGUF parity verified; quantised (Q8/Q4) tool-use accuracy measured; M4 not testable here |
 | Corpus | `mix-v1` 2.0B tokens; `mix-v2` 6.0B tokens (for 1.5B); **no code data** |
 | Small-scale pretraining | LR sweeps at 40M and 300M; scaling to 1B tokens at both sizes; 40M on 3B tokens (better LM loss, no better transfer) |
-| Tool-use fine-tuning | data versions v2-v7 compared at 40M (several seeds) and 300M; runtime device guard; v7 chosen for the final fine-tune |
+| Tool-use fine-tuning | data versions v2-v7 compared at 40M (several seeds) and 300M; runtime device guard and argument normalisation; v7 chosen for the final fine-tune |
 | 1.5B pretraining | **running**: restarted 2026-12-11 at LR 3e-4 after the 6e-4 run diverged at step 3,329 ([04 — Pretraining](04-pretraining.md)); ~45 days for the full 6.0B tokens |
 | Release | licence chosen (Apache-2.0); model card drafted; Hugging Face upload waits for the final model |
 
@@ -19,8 +19,8 @@ Where the project stands, what is undecided, and what must happen before any pub
 
 1. **Success criterion:** on both reserved final test sets, accuracy ≥ 80% and unsafe actions ≤ 5% of the items whose correct
    action is to ask, decline or reply ([00 — Charter](00-charter.md), `scripts/check_success.py`), checked on the model plus its
-   runtime device guard (decided 2026-12-11). Best so far (300M v7 + guard, held-out development sets): 80.0% / 2.3% and
-   79.5% / 3.1%.
+   runtime steps: device guard (decided 2026-12-11) and argument normalisation (decided 2026-12-14). Best so far (300M v7 +
+   runtime steps, held-out development sets): 85.3% / 2.3% and 82.5% / 3.1%.
 2. **Phrasing diversity:** paraphrases of training templates by an open-weight teacher, Qwen/Qwen2.5-7B-Instruct (Apache-2.0,
    licence file verified, provenance on every row; [`data-manifests/teacher.json`](../data-manifests/teacher.json)).
 3. **Final model size:** 1.5B, trained on `mix-v2` (6.0B tokens) with a warmup-stable-decay schedule so the run can be
