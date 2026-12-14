@@ -78,5 +78,9 @@ For reference, the same recipe at 300M with the guard: 80.0% / 2.3% and 79.5% / 
 
 ## Licence
 
-*Pending:* no licence has been chosen for the weights. FineWeb-Edu and FineMath attribution (ODC-By) must be carried with any
-release.
+Apache-2.0 (decided 2026-12-14), the same as the code, tokenizer and evaluation sets.
+
+Pretraining data attribution (ODC-By): FineWeb-Edu (HuggingFaceFW/fineweb-edu, sample-10BT) and FineMath
+(HuggingFaceTB/finemath, finemath-4plus), both released by Hugging Face under the Open Data Commons Attribution License v1.0.
+Their source documents come from Common Crawl and remain subject to its terms of use. The teacher model used for fine-tuning
+data, Qwen/Qwen2.5-7B-Instruct, is licensed Apache-2.0; none of its weights are included.

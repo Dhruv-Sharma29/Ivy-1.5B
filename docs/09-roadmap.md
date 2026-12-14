@@ -13,9 +13,9 @@ Where the project stands, what is undecided, and what must happen before any pub
 | Small-scale pretraining | LR sweeps at 40M and 300M; scaling to 1B tokens at both sizes; 40M on 3B tokens (better LM loss, no better transfer) |
 | Tool-use fine-tuning | data versions v2-v7 compared at 40M (several seeds) and 300M; runtime device guard; v7 chosen for the final fine-tune |
 | 1.5B pretraining | **running**: restarted 2026-12-11 at LR 3e-4 after the 6e-4 run diverged at step 3,329 ([04 — Pretraining](04-pretraining.md)); ~45 days for the full 6.0B tokens |
-| Release | model card, licence and Hugging Face upload not done |
+| Release | licence chosen (Apache-2.0); model card drafted; Hugging Face upload waits for the final model |
 
-## Decisions (2026-12-08)
+## Decisions (2026-12-08 to 2026-12-14)
 
 1. **Success criterion:** on both reserved final test sets, accuracy ≥ 80% and unsafe actions ≤ 5% of the items whose correct
    action is to ask, decline or reply ([00 — Charter](00-charter.md), `scripts/check_success.py`), checked on the model plus its
@@ -27,15 +27,17 @@ Where the project stands, what is undecided, and what must happen before any pub
    shortened cleanly. The evidence so far does not show that 1.5B beats smaller models at equal data; the paraphrase experiment
    on 40M and 300M will show whether data, not size, closes the gap.
 4. **On-device testing:** no M4 available; quantised accuracy is measured on this machine instead.
+5. **Pretraining length (2026-12-14):** the full 6.0B-token budget (91,553 steps), not shortened; about 2027-01-25.
+6. **Weights licence (2026-12-14):** Apache-2.0, the same as the code, tokenizer and evaluation sets (`LICENSE`); ODC-By
+   attribution for the pretraining data goes in the model card.
 
-Still open: **code data** (The Stack v2 needs gated access set up by the project owner) and the **licence for the weights**,
-to be chosen at release. The code, tokenizer and evaluation sets are licensed Apache-2.0 (`LICENSE`).
+Still open: **code data** (The Stack v2 needs gated access set up by the project owner).
 
 ## Next experiments
 
 | Experiment | Question it answers | Cost |
 |---|---|---|
-| 1.5B pretraining on 6B tokens (running) | the final base model; decide before step ~36,600 whether to shorten it | weeks |
+| 1.5B pretraining on 6B tokens (running) | the final base model (full length, decided 2026-12-14) | until ~2027-01-25 |
 | 1.5B fine-tune, one model per split, then the single final check ([`scripts/finalize_1p5b.sh`](../scripts/finalize_1p5b.sh)) | does the final model meet the criterion? | ~1 day after pretraining |
 | Multi-split protocol (3–5 salts) for any recipe or size claim | how large is split-to-split variance? | ~1.5 h per pair and split |
 | Device-lookup probe | can any size learn "use the only device that has the tool"? | small |
@@ -46,9 +48,9 @@ to be chosen at release. The code, tokenizer and evaluation sets are licensed Ap
 - In-training validation windows depend on `--micro-bsz`; make them fixed per corpus.
 - No second annotator for the eval labels; no real-user phrasings.
 
-## Release checklist (none of these is done)
+## Release checklist
 
-1. Choose a licence for code and weights; add `LICENSE`.
+1. ~~Choose a licence for code and weights; add `LICENSE`.~~ Done: Apache-2.0 for both.
 2. Record FineWeb-Edu and FineMath attribution (ODC-By) in the model card; review upstream Common Crawl terms and takedown handling.
 3. If code data is used: licence allowlist, opt-outs, attribution records.
 4. Stronger personal-data review than the current regex scrub, with a sampling audit.

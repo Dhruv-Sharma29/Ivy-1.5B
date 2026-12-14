@@ -198,8 +198,9 @@ templates by the open-weight model Qwen2.5-7B-Instruct (Apache-2.0, licence veri
 provenance, see [`data-manifests/teacher.json`](data-manifests/teacher.json)). No proprietary model output is used, and the
 evaluation sets are never paraphrased.
 
-The code, tokenizer and evaluation sets in this repository are licensed under the [Apache License 2.0](LICENSE). The licence for
-any future weights will be chosen at release and stated in the model card. The pretraining datasets keep their own ODC-By terms.
+The code, tokenizer and evaluation sets in this repository are licensed under the [Apache License 2.0](LICENSE). The weights will
+be released under Apache-2.0 too (decided 2026-12-14). The pretraining datasets keep their own ODC-By terms, so their attribution
+goes in the model card.
 
 ## Acknowledgements
 
