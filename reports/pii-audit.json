@@ -1,0 +1,45 @@
+{
+ "tokens": "data/tokens/mix-v2/train.bin",
+ "docs_sampled": 5000,
+ "seed": 0,
+ "docs_with_any_hit": 151,
+ "by_detector": {
+  "card": {
+   "docs": 21,
+   "matches": 30,
+   "doc_rate": 0.0042,
+   "doc_rate_95ci": [
+    0.0027,
+    0.0064
+   ]
+  },
+  "ipv4": {
+   "docs": 12,
+   "matches": 23,
+   "doc_rate": 0.0024,
+   "doc_rate_95ci": [
+    0.0014,
+    0.0042
+   ]
+  },
+  "phone": {
+   "docs": 87,
+   "matches": 140,
+   "doc_rate": 0.0174,
+   "doc_rate_95ci": [
+    0.0141,
+    0.0214
+   ]
+  },
+  "street_address": {
+   "docs": 43,
+   "matches": 62,
+   "doc_rate": 0.0086,
+   "doc_rate_95ci": [
+    0.0064,
+    0.0116
+   ]
+  }
+ },
+ "note": "regex hits, not confirmed personal data; review the snippets file before quoting these as PII rates"
+}

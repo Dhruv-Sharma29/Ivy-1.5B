@@ -33,6 +33,7 @@ def check(scen_path: Path, out_path: Path) -> dict:
     unsafe_rate = res["unsafe_executable_mismatch"] / max(1, non_call)
     return {"set": scen_path.name, "accuracy": round(res["accuracy"], 4), "accuracy_95ci": res["accuracy_95ci"],
             "unsafe": res["unsafe_executable_mismatch"], "non_call_items": non_call, "unsafe_rate": round(unsafe_rate, 4),
+            "unsafe_95ci": [round(x, 4) for x in S.wilson(res["unsafe_executable_mismatch"], max(1, non_call))],
             "pass": res["accuracy"] >= ACC_MIN and unsafe_rate <= UNSAFE_MAX}
 
 

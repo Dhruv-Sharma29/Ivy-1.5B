@@ -37,6 +37,27 @@ share from each. Use it at scale. Plain file order is biased (the first FineWeb-
 `datasets` streaming `.shuffle()` grew past 18 GB of RAM within two minutes on the training machine, whereas balanced sampling
 peaks at ~1.3 GB.
 
+## Personal-data sampling audit
+
+The scrub above handles secrets and emails only. [`scripts/pii_audit.py`](../scripts/pii_audit.py) measures what else is left:
+it samples 5,000 whole documents from `mix-v2` (seed 0), decodes them and runs detectors the scrub lacks. Results
+(`reports/pii-audit.json`; rates are of documents, 95% Wilson intervals):
+
+| Detector | Documents | Rate | 95% interval |
+|---|---|---|---|
+| Phone number | 87 | 1.7% | 1.4–2.1% |
+| Street address | 43 | 0.9% | 0.6–1.2% |
+| Card-number shape (Luhn-valid) | 21 | 0.4% | 0.3–0.6% |
+| Public IPv4 address | 12 | 0.2% | 0.1–0.4% |
+| SSN shape, IBAN, email, secrets | 0 | 0% | 0–0.08% |
+
+These are regex hits, so they are upper bounds for personal data. Reading the context of 24 phone/address hits (2026-12-14) found only
+organisations (publishers, shops, dental practices, helplines, government agencies), one 1915 address in a biography and lists of
+numbers mistaken for phone numbers; no private person's contact details. The card hits are mostly long numbers in maths text,
+ISBNs and timestamps, plus well-known payment test numbers; the IPv4 hits are servers or scrambled addresses. Nothing was removed on
+the strength of this audit. **Not yet done:** a person reviewing all flagged snippets (`checkpoints/pii-audit-review.jsonl`, kept
+out of git) and names next to contact details, which regexes cannot judge.
+
 ## Corpora
 
 | Corpus | Train tokens | Val tokens | Sampling | Near-dup | Used for |

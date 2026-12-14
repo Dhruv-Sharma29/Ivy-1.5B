@@ -12,7 +12,7 @@ losses to match within ~0.005 and accuracies within a few items.
 ```bash
 python3.12 -m venv .venv
 .venv/bin/pip install --extra-index-url https://download.pytorch.org/whl/cu130 -r requirements.lock.txt
-PYTHONPATH=src .venv/bin/python -m pytest -q     # 114 tests, CPU only
+PYTHONPATH=src .venv/bin/python -m pytest -q     # 117 tests, CPU only
 ```
 
 Use this virtualenv for every step. An older system PyTorch build without support for the GPU architecture was measured 4–5×
@@ -40,6 +40,12 @@ cat data/tokens/fineweb-edu/val-*.bin   data/tokens/finemath/val-*.bin   > data/
 Notes: `--max-tokens` caps training tokens (the last document overshoots slightly). `mix-v0` uses the default seeded shuffle
 stream (seed 0, buffer 10k), which needs a lot of RAM at scale but is fine at 100M tokens. Rebuilding gives the same corpora only
 while the upstream Hugging Face datasets are unchanged; the shard sha256 values in each `MANIFEST.json` show whether they match.
+
+**Personal-data sampling audit** (CPU, ~20 s; [Data → audit](docs/03-data.md#personal-data-sampling-audit)):
+
+```bash
+.venv/bin/python scripts/pii_audit.py --tokens data/tokens/mix-v2/train.bin --docs 5000 --out reports/pii-audit.json
+```
 
 ## 3. Pretraining experiments
 

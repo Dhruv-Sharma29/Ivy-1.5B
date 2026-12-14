@@ -81,6 +81,9 @@ For reference, the same recipe at 300M with the runtime steps: 85.3% / 2.3% and 
   build only.
 - **Under-trained by common heuristics:** a 1.46B model on a few billion tokens sees far fewer than ~20 tokens per parameter.
 - **English only; no code in pretraining.**
+- **Personal data:** pretraining text had secrets and emails scrubbed by regex only. A 5,000-document sampling audit
+  (docs/03-data.md) flags phone numbers in 1.7% and street addresses in 0.9% of documents; the hits read so far were organisations'
+  public contact details, but the flagged set has not been fully reviewed by a person.
 
 ## Licence
 
