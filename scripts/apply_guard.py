@@ -1,9 +1,10 @@
-"""Apply the runtime device guard (evals/device_guard.py) to a model-outputs file, writing the outputs the app would act on.
+"""Apply the runtime steps (evals/device_guard.py: device guard, then argument normalisation) to a model-outputs file, writing
+the outputs the app would act on.
 
     python3 scripts/apply_guard.py --scenarios evals/sft_heldout.jsonl --outputs OUT.jsonl --out OUT_guarded.jsonl
 
-The success criterion is checked on model + guard (decided 2026-12-11; the guard ships with the model); the raw outputs are
-kept and reported next to it. Lines whose output does not parse are copied unchanged (the guard only rewrites tool calls).
+The success criterion is checked on model + guard + argument normalisation (decided 2026-12-11 and 2026-12-14; both ship with
+the model); the raw outputs are kept and reported next to it. Lines whose output does not parse are copied unchanged (the guard only rewrites tool calls).
 """
 from __future__ import annotations
 
@@ -15,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "evals"))
 import score as S  # noqa: E402
-from device_guard import guard  # noqa: E402
+from device_guard import runtime  # noqa: E402
 
 
 def main() -> None:
@@ -32,13 +33,13 @@ def main() -> None:
                 continue
             r = json.loads(line)
             o = S.parse(r["output"])
-            g = guard(o, sc[r["id"]]) if o is not None else None
+            g = runtime(o, sc[r["id"]]) if o is not None else None
             if g is not None and g != o:
                 r = {**r, "output": json.dumps(g, ensure_ascii=False)}
                 changed += 1
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
             n += 1
-    print(json.dumps({"outputs": n, "rewritten_by_guard": changed}))
+    print(json.dumps({"outputs": n, "rewritten_at_runtime": changed}))
 
 
 if __name__ == "__main__":

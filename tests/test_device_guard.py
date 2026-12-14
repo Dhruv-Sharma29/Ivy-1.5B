@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "evals"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from device_guard import guard  # noqa: E402
+from device_guard import guard, normalise_args, runtime  # noqa: E402
 
 FLEET = [{"id": "laptop", "label": "Work Laptop", "tools": ["delete_file", "set_volume"]},
          {"id": "phone", "tools": ["set_volume"]},
@@ -39,6 +39,23 @@ def test_calls_the_guard_must_leave_alone():
 
 def test_device_names_match_whole_words_only():
     assert guard(CALL, scen("play the tvshow theme quieter"))["action"] == "ask_user"
+
+
+def test_normalise_args_trims_and_takes_the_users_casing():
+    call = {"action": "tool_call", "tool": "open_app", "device": "phone", "args": {"name": " chrome"}}
+    assert normalise_args(call, scen("open Chrome"))["args"] == {"name": "Chrome"}
+    keep = {**call, "args": {"name": "Notes", "level": 3}}
+    assert normalise_args(keep, scen("open the app"))["args"] == {"name": "Notes", "level": 3}  # not in the request: as is
+    path = {**call, "tool": "delete_file", "args": {"path": "~/school/a.txt"}}
+    assert normalise_args(path, scen("remove ~/School/a.txt"))["args"]["path"] == "~/School/a.txt"
+    ask = {"action": "ask_user", "question": " which file?"}
+    assert normalise_args(ask, scen("x")) == ask
+
+
+def test_runtime_is_guard_then_normalise():
+    assert runtime(CALL, scen("turn the volume down"))["action"] == "ask_user"
+    named = {**CALL, "args": {"level": 30}}
+    assert runtime(named, scen("set the phone to 30")) == named
 
 
 def _items(n=40):
