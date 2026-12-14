@@ -2,14 +2,15 @@
 # Turn the pretrained 1.5B base into the evaluated final model. Run once pretraining has finished (DONE marker).
 #   1) one-epoch SFT per template split: DATA (split 1) and DATA2 (split 2), defaults the v7 recipe (templates + paraphrases +
 #      device rows + slot randomisation + teacher policy rows, one per request + teacher scope rows; chosen 2026-12-11 on 300M
-#      held-out results with the guard: 80.0% / 2.3% and 79.5% / 3.1%, docs/07-results.md); LR 5e-5 (40M 2e-4 -> 300M 1e-4 -> 1.5B continues the trend),
+#      held-out results with the runtime steps: 85.3% / 2.3% and 82.5% / 3.1%, docs/07-results.md); LR 5e-5 (40M 2e-4 -> 300M 1e-4 -> 1.5B continues the trend),
 #      gradient checkpointing. Two models because each split's held-out templates appear in the OTHER split's training data
 #      (350 of 600 split-2 held-out requests share a template with split-1 training), so a model is only scored on its own
 #      split. The split-1 model is the released Ivy-1.5B; the split-2 model is the replication;
 #   2) export to Hugging Face format; score each model's development sets (its held-out split; v2) with the KV-cache runner;
 #   3) GGUF f16 / Q8_0 / Q4_K_M of the released model and their held-out accuracy through llama.cpp;
 #   4) the success criterion, ONCE, on the reserved final test sets, each with its own split's model, checked on model + runtime
-#      device guard (evals/device_guard.py, decided 2026-12-11; it ships with the model); the raw model is reported next to it.
+#      steps (evals/device_guard.py: device guard and argument normalisation, decided 2026-12-11 and 2026-12-14; they ship with
+#      the model); the raw model is reported next to it.
 # Every step runs under the memory guard. Usage: PYTHONPATH=src sh scripts/finalize_1p5b.sh
 # Plumbing test without touching the final sets: DRY_RUN=1 stops before step 4, e.g.
 #   DRY_RUN=1 NAME=finalize-dry CONFIG=configs/ivy-40m.json BASE=checkpoints/ivy-40m-scale-1000M-lr-2.4e-3 DATA=... DATA2=... sh ...
