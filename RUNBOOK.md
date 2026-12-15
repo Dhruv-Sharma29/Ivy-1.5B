@@ -116,6 +116,8 @@ PYTHONPATH=src sh scripts/export_gguf.sh configs/ivy-1.5b.json CKPT NAME   # HF 
 Final check, once per candidate, on the reserved test sets (never use them to choose recipes or checkpoints). Each set is
 scored with the model fine-tuned on its own split: a split's held-out templates appear in the other split's training data.
 `scripts/finalize_1p5b.sh` does all of this for the 1.5B model.
+`scripts/after_pretrain_1p5b.sh` (started detached on 2026-12-15) waits for the pretraining DONE marker and then runs it once;
+it stops without touching the final sets if pretraining ends any other way.
 
 ```bash
 PYTHONPATH=src .venv/bin/python evals/run_model.py --config CFG --ckpt CKPT_SPLIT1 --scenarios evals/final_heldout.jsonl --out out_final_heldout.jsonl
