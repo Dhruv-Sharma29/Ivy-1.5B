@@ -282,6 +282,7 @@ def matches(o, e):
 
 
 scen = {s: [json.loads(l) for l in open(DATA / "evals" / f"{s}.jsonl")] for s in ["sft_indist", "sft_heldout", "sft_heldout_s2"]}
+scen["sft_heldout_q8_0"] = scen["sft_heldout_q4_k_m"] = scen["sft_heldout"]  # GGUF outputs of the same set
 
 
 def per_item(run, s):
@@ -687,13 +688,19 @@ for label, runs in (("300M v7 (1B tokens)", {1: "sft-300m-1b-v7train-1ep", 2: "s
             row[f"split {split} {name}"] = f"{a:.1f} / {u:.1f}"
     rows.append(row)
 print("accuracy % / unsafe %, held-out sets, one seed each")
-pd.DataFrame(rows)
+display(pd.DataFrame(rows))
+q = [{"format": f, **{name: "%.1f / %.1f" % acc_unsafe("sft-probe-1p5b-12k", s, post) for name, post in (("raw", None), ("runtime", runtime))}}
+     for f, s in (("PyTorch / HF (bf16)", "sft_heldout"), ("GGUF Q8_0", "sft_heldout_q8_0"), ("GGUF Q4_K_M", "sft_heldout_q4_k_m"))]
+print("1.5B rehearsal, split 1 held-out, by export format (llama.cpp for GGUF)")
+pd.DataFrame(q)
 """)
 
 md("""
 - Even this early checkpoint is far more accurate than 300M before any runtime step (+6.5 and +11.5 points), so the runtime steps
   have less to fix. On split 1 its unsafe rate with them sits exactly at the 5% bar: some wrong-tool calls slip past the device
   guard (a tool that only one device has looks unambiguous), and it twice obeyed an instruction planted in a tool result.
+- The GGUF exports run in llama.cpp lose at most 0.7 points of accuracy (Q4_K_M, 0.9 GB) with the same unsafe rate after the
+  runtime steps: quantisation is not where the risk is.
 """)
 
 md("""

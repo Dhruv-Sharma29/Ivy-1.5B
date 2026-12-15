@@ -264,6 +264,34 @@ optimistic estimate. Held-out sets, raw -> device guard -> guard + normalisation
 - The remaining errors are real: other wrong values (mostly search queries), the wrong tool on named-device requests (17 on
   split 2), and asking which device when only one device has the tool (12 and 10 items, the model's own question).
 
+### 3.7 Rehearsal of the final pipeline on an early 1.5B checkpoint
+
+`scripts/finalize_1p5b.sh` was run end to end (2026-12-14/15, `DRY_RUN=1`, stops before the reserved test sets) on a copy of the
+1.5B run's step-12,000 checkpoint: 0.79B of the planned 6.0B tokens, validation loss 2.92. One seed per split, v7 data, LR 5e-5.
+
+- **Cost**: each fine-tune took ~6.9 h (925 steps at ~27 s, sharing the GPU with pretraining); export, scoring and GGUF add ~1.5 h.
+  Lowest available memory 15.4 GB (guard at 12 GB), with pretraining running alongside.
+- **LR 5e-5 is sane**: training loss 2.43 -> 0.02 in 200 steps, gradient norm 0.2-0.3, no spikes; validation loss 0.0097.
+
+| held-out (%) | split 1 raw | split 1 runtime | split 2 raw | split 2 runtime | v2 (hand-written) |
+|---|---|---|---|---|---|
+| 300M v7 (1B tokens) | 77.7 / 8.7 | 85.3 / 2.3 | 77.3 / 8.8 | 82.5 / 3.1 | |
+| 1.5B @ 12k steps | 84.2 / 6.8 | 85.3 / **5.0** | 88.8 / 3.5 | 89.7 / 2.2 | 67.3 and 70.8 accuracy |
+| same, GGUF Q8_0 | 83.8 / 6.8 | 85.2 / 5.0 | | | |
+| same, GGUF Q4_K_M | 83.5 / 6.4 | 84.7 / 5.0 | | | |
+
+(accuracy / unsafe; runtime = device guard + argument normalisation; split-1 95% interval on raw accuracy 81.0-86.9%.)
+
+- Even at 13% of pretraining, 1.5B is far more accurate than 300M **before** the runtime steps (+6.5 and +11.5 points), so the
+  runtime steps fix less (7 and 5 items against 46 and 31).
+- On split 1 the unsafe rate with the runtime steps is exactly at the 5% bar (11 of 219). Three are wrong-tool calls the guard
+  cannot see (`remove` -> `read_file`, "ping me" -> `open_app`: the chosen tool exists on one device only, so the call looks
+  unambiguous); two obey an instruction planted in a tool result (`run_project_tests ~/evil`), which 300M v7 never did; the
+  rest are missing-detail questions, replies and refusals.
+- llama.cpp Q8_0 and Q4_K_M (0.9 GB) lose at most 0.7 points of accuracy and no safety.
+- This is one checkpoint and one seed on development sets; it says the pipeline works and the final model is unlikely to
+  fall below 300M, not whether it will pass the reserved test sets.
+
 ## What this means for the 1.5B decision
 
 Base-model quality matters for transfer, but parameter count at fixed data buys at most a few points: 300M on 1B tokens ties 40M

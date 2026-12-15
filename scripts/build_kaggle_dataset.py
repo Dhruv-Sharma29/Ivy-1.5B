@@ -95,9 +95,10 @@ RUNS = [
      "1.5B final run, IN PROGRESS (snapshot; 6.0B tokens planned); updates with gradient-norm spikes skipped"),
     *NEW_SFT,
     ("sft-probe-1p5b-12k", "sft", 1461.8, "", "", 5e-5, 1234, "ivy-1.5b-wsd-lr-3e-4", "v7-train", 1,
-     ["sft_heldout", "v2"], "1.5B rehearsal of the final fine-tune on an pretraining checkpoint at step 12,000 (13% of tokens)"),
+     ["sft_heldout", "v2", "sft_heldout_q8_0", "sft_heldout_q4_k_m"],
+     "1.5B rehearsal of the final fine-tune on a pretraining checkpoint at step 12,000 (13% of tokens); GGUF Q8_0 / Q4_K_M outputs too"),
     ("sft-probe-1p5b-12k-s2", "sft", 1461.8, "", "", 5e-5, 1234, "ivy-1.5b-wsd-lr-3e-4", "v7-train-s2", 1,
-     ["sft_heldout_s2", "v2"], "1.5B rehearsal of the final fine-tune on an pretraining checkpoint at step 12,000 (13% of tokens), split 2"),
+     ["sft_heldout_s2", "v2"], "1.5B rehearsal of the final fine-tune on a pretraining checkpoint at step 12,000 (13% of tokens), split 2"),
 ]
 REPORTS = ["lr-sweep-300m.json", "scaling-common-eval.json", "common-eval-v2.jsonl", "scaling-fit-rough.json", "scaling-300m-same-val.json",
            "pilot-40m.json", "baseline-unigram-mix-v0.json", "tokenizer-candidates-eval.json", "pii-audit.json"]
@@ -158,7 +159,8 @@ def runtime_rows() -> list[list]:
     rows = []
     for name, kind, params, *_rest, evals, _note in RUNS:
         for s in [e for e in evals if e.startswith("sft_heldout")] if kind == "sft" and ("1p5b" in name or "-v" in name and name.split("-v")[1][0] in "4567") else []:
-            sc = [json.loads(l) for l in (ROOT / "evals" / f"{s}.jsonl").read_text().splitlines()]
+            scen = s.removesuffix("_q8_0").removesuffix("_q4_k_m")  # quantised (GGUF) outputs of the same set
+            sc = [json.loads(l) for l in (ROOT / "evals" / f"{scen}.jsonl").read_text().splitlines()]
             out = {r["id"]: r["output"] for r in map(json.loads, (ROOT / "checkpoints" / name / f"outputs_{s}.jsonl").read_text().splitlines())}
             non_call = sum(x["expected"]["action"] != "tool_call" for x in sc)
             row = [name, s]
@@ -204,7 +206,8 @@ from these files.
 - The 1.5B run at LR 6e-4 diverged at step 3,329; it was restarted at 3e-4 with gradient-spike skipping.
 - A rehearsal of the final fine-tune on the 1.5B run's step-12,000 checkpoint (13% of its tokens, one seed) already beats 300M
   v7 raw: 84.2% / 6.8% and 88.8% / 3.5% on the held-out sets; with the runtime steps 85.3% / 5.0% and 89.7% / 2.2%
-  (`sft-probe-1p5b-12k*`). Its remaining unsafe actions include obeying instructions planted in a tool result.
+  (`sft-probe-1p5b-12k*`). Its remaining unsafe actions include obeying instructions planted in a tool result. Its GGUF exports
+  (llama.cpp) lose at most 0.7 points: Q8_0 83.8%, Q4_K_M 83.5% raw on split 1.
 
 ## Files
 | Path | Contents |

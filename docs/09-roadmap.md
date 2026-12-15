@@ -12,8 +12,8 @@ Where the project stands, what is undecided, and what must happen before any pub
 | Corpus | `mix-v1` 2.0B tokens; `mix-v2` 6.0B tokens (for 1.5B); **no code data** |
 | Small-scale pretraining | LR sweeps at 40M and 300M; scaling to 1B tokens at both sizes; 40M on 3B tokens (better LM loss, no better transfer) |
 | Tool-use fine-tuning | data versions v2-v7 compared at 40M (several seeds) and 300M; runtime device guard and argument normalisation; v7 chosen for the final fine-tune |
-| 1.5B pretraining | **running**: restarted 2026-12-11 at LR 3e-4 after the 6e-4 run diverged at step 3,329 ([04 — Pretraining](04-pretraining.md)); ~45 days for the full 6.0B tokens |
-| Release | licence chosen (Apache-2.0); model card drafted; Hugging Face upload waits for the final model |
+| 1.5B pretraining | **running**: restarted 2026-12-11 at LR 3e-4 after the 6e-4 run diverged at step 3,329 ([04 — Pretraining](04-pretraining.md)); ~45 days for the full 6.0B tokens. Final pipeline rehearsed on the step-12,000 checkpoint ([07 — Results §3.7](07-results.md)) |
+| Release | licence chosen (Apache-2.0); model card drafted; release folder script ready (`scripts/prepare_hf_release.py`); Hugging Face upload waits for the final model |
 
 ## Decisions (2026-12-08 to 2026-12-14)
 
