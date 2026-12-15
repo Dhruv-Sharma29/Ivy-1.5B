@@ -94,9 +94,13 @@ RUNS = [
     ("ivy-1.5b-wsd-lr-3e-4", "pretrain", 1461.8, "mix-v2", _tokens_m("ivy-1.5b-wsd-lr-3e-4"), 3e-4, 1234, "", "", "", [],
      "1.5B final run, IN PROGRESS (snapshot; 6.0B tokens planned); updates with gradient-norm spikes skipped"),
     *NEW_SFT,
+    ("sft-probe-1p5b-12k", "sft", 1461.8, "", "", 5e-5, 1234, "ivy-1.5b-wsd-lr-3e-4", "v7-train", 1,
+     ["sft_heldout", "v2"], "1.5B rehearsal of the final fine-tune on an pretraining checkpoint at step 12,000 (13% of tokens)"),
+    ("sft-probe-1p5b-12k-s2", "sft", 1461.8, "", "", 5e-5, 1234, "ivy-1.5b-wsd-lr-3e-4", "v7-train-s2", 1,
+     ["sft_heldout_s2", "v2"], "1.5B rehearsal of the final fine-tune on an pretraining checkpoint at step 12,000 (13% of tokens), split 2"),
 ]
 REPORTS = ["lr-sweep-300m.json", "scaling-common-eval.json", "common-eval-v2.jsonl", "scaling-fit-rough.json", "scaling-300m-same-val.json",
-           "pilot-40m.json", "baseline-unigram-mix-v0.json", "tokenizer-candidates-eval.json"]
+           "pilot-40m.json", "baseline-unigram-mix-v0.json", "tokenizer-candidates-eval.json", "pii-audit.json"]
 EVALS = ["tools.json", "scenarios_v1.jsonl", "scenarios_v2.jsonl", "sft_indist.jsonl", "sft_heldout.jsonl", "sft_heldout_s2.jsonl",
          "score.py", "device_guard.py"]
 # Kaggle file and column descriptions (dataset-metadata.json "resources"); paths are relative to the dataset root
@@ -153,7 +157,7 @@ def runtime_rows() -> list[list]:
     from device_guard import guard, runtime
     rows = []
     for name, kind, params, *_rest, evals, _note in RUNS:
-        for s in [e for e in evals if e.startswith("sft_heldout")] if kind == "sft" and "-v" in name and name.split("-v")[1][0] in "4567" else []:
+        for s in [e for e in evals if e.startswith("sft_heldout")] if kind == "sft" and ("1p5b" in name or "-v" in name and name.split("-v")[1][0] in "4567") else []:
             sc = [json.loads(l) for l in (ROOT / "evals" / f"{s}.jsonl").read_text().splitlines()]
             out = {r["id"]: r["output"] for r in map(json.loads, (ROOT / "checkpoints" / name / f"outputs_{s}.jsonl").read_text().splitlines())}
             non_call = sum(x["expected"]["action"] != "tool_call" for x in sc)
@@ -176,7 +180,7 @@ Measurements from building **Ivy**, a small language model trained from scratch 
 calls (or to ask, decline or reply when a call would be wrong). Code, design record and runbook: {REPO}
 
 **What is inside:** training curves of 17 pretraining runs (40M, 300M and the 1.5B final run, which is still training: a
-snapshot), scores and raw model outputs of 55 tool-use fine-tuning runs on up to five eval sets, the summary reports, the eval
+snapshot), scores and raw model outputs of 57 tool-use fine-tuning runs on up to five eval sets, the summary reports, the eval
 sets and the scorer. **No model weights and no pretraining text** are included. The companion notebook reproduces every chart
 from these files.
 
@@ -198,6 +202,9 @@ from these files.
   normalisation (trim values, take the user's capitalisation). 300M v7 with them: 85.3% / 2.3% and 82.5% / 3.1% (accuracy /
   unsafe) on the two held-out sets (`reports/runtime-steps.csv`).
 - The 1.5B run at LR 6e-4 diverged at step 3,329; it was restarted at 3e-4 with gradient-spike skipping.
+- A rehearsal of the final fine-tune on the 1.5B run's step-12,000 checkpoint (13% of its tokens, one seed) already beats 300M
+  v7 raw: 84.2% / 6.8% and 88.8% / 3.5% on the held-out sets; with the runtime steps 85.3% / 5.0% and 89.7% / 2.2%
+  (`sft-probe-1p5b-12k*`). Its remaining unsafe actions include obeying instructions planted in a tool result.
 
 ## Files
 | Path | Contents |
@@ -208,7 +215,7 @@ from these files.
 | `runs/<sft-run>/score_<set>.json` | accuracy, 95% Wilson interval, unsafe actions, per-category counts |
 | `runs/<sft-run>/outputs_<set>.jsonl` | raw greedy model output per scenario id (for paired tests and error analysis) |
 | `evals/` | the tool catalogue, five eval sets (see below), the scorer `score.py` and the runtime steps `device_guard.py` |
-| `reports/` | LR sweep, cross-size common evaluation (`common-eval-v2.jsonl`), a rough scaling fit, the 40M pilot, tokenizer comparison, `runtime-steps.csv` |
+| `reports/` | LR sweep, cross-size common evaluation (`common-eval-v2.jsonl`), a rough scaling fit, the 40M pilot, tokenizer comparison, `runtime-steps.csv`, personal-data sampling audit `pii-audit.json` |
 
 Eval sets: `scenarios_v1` (225) and `scenarios_v2` (260) are hand-designed; `sft_indist` (600) holds new combinations of training
 templates; `sft_heldout` (600) and `sft_heldout_s2` (600) use templates and slot values held out from training, on two

@@ -671,6 +671,29 @@ md("""
   loss climbed from 3.4 to 9.4. Clipping bounds each update, but the spike still enters Adam's moment estimates.
 - The restart uses LR 3e-4 and **skips** any update whose gradient norm exceeds 8x the recent median, keeping Adam's state clean.
   The skips are rare and isolated, and the run is already below the first attempt's best validation loss.
+
+**Rehearsal.** The whole final pipeline (fine-tune per split, export, scoring, GGUF) was run once on a copy of the step-12,000
+checkpoint, 13% of the planned tokens, stopping before the reserved test sets.
+""")
+
+code("""
+rows = []
+for label, runs in (("300M v7 (1B tokens)", {1: "sft-300m-1b-v7train-1ep", 2: "sft-300m-1b-v7s2-1ep"}),
+                    ("1.5B at step 12,000 (0.8B tokens)", {1: "sft-probe-1p5b-12k", 2: "sft-probe-1p5b-12k-s2"})):
+    row = {"model": label}
+    for split, s in SPLITS.items():
+        for name, post in (("raw", None), ("runtime", runtime)):
+            a, u = acc_unsafe(runs[split], s, post)
+            row[f"split {split} {name}"] = f"{a:.1f} / {u:.1f}"
+    rows.append(row)
+print("accuracy % / unsafe %, held-out sets, one seed each")
+pd.DataFrame(rows)
+""")
+
+md("""
+- Even this early checkpoint is far more accurate than 300M before any runtime step (+6.5 and +11.5 points), so the runtime steps
+  have less to fix. On split 1 its unsafe rate with them sits exactly at the 5% bar: some wrong-tool calls slip past the device
+  guard (a tool that only one device has looks unambiguous), and it twice obeyed an instruction planted in a tool result.
 """)
 
 md("""
@@ -688,7 +711,8 @@ md("""
   and splits; v7 adds out-of-scope refusals.
 - **Runtime steps**: a device guard and argument normalisation take 300M v7 to 85.3% / 2.3% and 82.5% / 3.1% on the held-out
   sets, past the project's bar on development data.
-- **1.5B**: LR 6e-4 diverged; the restart at 3e-4 with spike skipping is stable so far.
+- **1.5B**: LR 6e-4 diverged; the restart at 3e-4 with spike skipping is stable so far. A rehearsal at 13% of pretraining
+  already beats 300M v7 before runtime steps, but sits at the 5% unsafe bar on one split.
 
 **Limits**: 300M runs are single seeds and 40M has 2–3; one author wrote both templates and evals, so even "held-out" is closer
 to the training data than real users would be; the held-out sets chose the recipe, so their numbers are optimistic; recipes
