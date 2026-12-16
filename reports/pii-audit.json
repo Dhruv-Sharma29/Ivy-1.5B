@@ -41,5 +41,39 @@
    ]
   }
  },
- "note": "regex hits, not confirmed personal data; review the snippets file before quoting these as PII rates"
+ "note": "regex hits, not confirmed personal data; review the snippets file before quoting these as PII rates",
+ "person_review": {
+  "named_person_work_contact": {
+   "docs": 15,
+   "doc_rate": 0.003,
+   "doc_rate_95ci": [
+    0.0018,
+    0.0049
+   ]
+  },
+  "not_contact_data": {
+   "docs": 44,
+   "doc_rate": 0.0088,
+   "doc_rate_95ci": [
+    0.0066,
+    0.0118
+   ]
+  },
+  "organisation_public_or_historical": {
+   "docs": 89,
+   "doc_rate": 0.0178,
+   "doc_rate_95ci": [
+    0.0145,
+    0.0219
+   ]
+  },
+  "private_person_contact": {
+   "docs": 3,
+   "doc_rate": 0.0006,
+   "doc_rate_95ci": [
+    0.0002,
+    0.0018
+   ]
+  }
+ }
 }

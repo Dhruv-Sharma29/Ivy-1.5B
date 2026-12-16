@@ -89,6 +89,7 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="reports/pii-audit.json")
     ap.add_argument("--review", default="checkpoints/pii-audit-review.jsonl", help="flagged snippets; keep out of git")
+    ap.add_argument("--labels", default="checkpoints/pii-audit-labels.json", help="a person's label per flagged doc, if done")
     a = ap.parse_args()
     from tokenizers import Tokenizer
 
@@ -115,6 +116,11 @@ def main() -> None:
                                      "doc_rate_95ci": [round(x, 4) for x in wilson(per_doc[name], n)]}
                               for name in sorted(per_doc)},
               "note": "regex hits, not confirmed personal data; review the snippets file before quoting these as PII rates"}
+    if Path(a.labels).exists():  # counts only; the labels file names documents, so it stays out of git with the snippets
+        labels = json.load(open(a.labels))["labels"]
+        cats = sorted(set(labels.values()))
+        report["person_review"] = {c: {"docs": (k := sum(v == c for v in labels.values())), "doc_rate": round(k / n, 4),
+                                       "doc_rate_95ci": [round(x, 4) for x in wilson(k, n)]} for c in cats}
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(report, indent=1) + "\n")
     print(json.dumps(report, indent=1))

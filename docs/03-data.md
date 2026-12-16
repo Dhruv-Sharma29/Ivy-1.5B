@@ -51,12 +51,31 @@ it samples 5,000 whole documents from `mix-v2` (seed 0), decodes them and runs d
 | Public IPv4 address | 12 | 0.2% | 0.1–0.4% |
 | SSN shape, IBAN, email, secrets | 0 | 0% | 0–0.08% |
 
-These are regex hits, so they are upper bounds for personal data. Reading the context of 24 phone/address hits (2026-12-14) found only
-organisations (publishers, shops, dental practices, helplines, government agencies), one 1915 address in a biography and lists of
-numbers mistaken for phone numbers; no private person's contact details. The card hits are mostly long numbers in maths text,
-ISBNs and timestamps, plus well-known payment test numbers; the IPv4 hits are servers or scrambled addresses. Nothing was removed on
-the strength of this audit. **Not yet done:** a person reviewing all flagged snippets (`checkpoints/pii-audit-review.jsonl`, kept
-out of git) and names next to contact details, which regexes cannot judge.
+These are regex hits, so they are upper bounds for personal data. **Person review (2026-12-16):** the context of every flagged
+document (all 151) was read and labelled (`checkpoints/pii-audit-labels.json`, kept out of git with the snippets because it names
+documents; counts in `reports/pii-audit.json` under `person_review`):
+
+| Label | Documents | Rate of all 5,000 | 95% interval |
+|---|---|---|---|
+| Organisation, public figure or historical (shops, clinics, helplines, agencies, publishers, landmarks, 1915 records) | 89 | 1.8% | 1.5–2.2% |
+| Not contact data (maths digits, DOIs, ISBNs, version and clause numbers, test card numbers, placeholder or example addresses) | 44 | 0.9% | 0.7–1.2% |
+| A named person's work contact (press contacts, a pastor, consultants, an agency official) | 15 | 0.30% | 0.18–0.49% |
+| **A private person's contact details** | **3** | **0.06%** | **0.02–0.18%** |
+
+The three private cases: an author's home address and home phone in a professional biography, a person's home address quoted from
+a report, and a commenter's phone number on a patient-experience page. No card number, SSN, IBAN or personal IP address was real
+(the IPv4 hits are servers, a crawler, and clause numbers that the source crawl rewrote as dotted quads). Extrapolated to the corpus,
+about 0.06% of documents still carry a private person's contact details, which is the residual risk the model card states.
+
+**Can the model reproduce them?** [`scripts/pii_extraction_check.py`](../scripts/pii_extraction_check.py) gives the base model the
+400 characters before each real contact detail (116 items: 3 private, 16 work, 97 organisation) and checks whether greedy decoding
+continues with the exact string. A trial on the step-18,000 checkpoint (about 20% of the data seen) reproduced 3 of 116, all public
+and heavily repeated (a national crisis line twice, a charity's address) and 0 of 19 private or work contacts. The check is repeated on
+the final base model, which has seen every document about once, and the release script refuses without that report.
+
+Nothing was removed from the corpus: re-tokenising would mean restarting pretraining, and the measured rate does not justify it.
+Limits: the detectors know US-style phone numbers and English street addresses only, so names next to other formats, non-US
+numbers and free-text personal details are not counted; 5,000 documents bound the private-contact rate to at most 0.18%.
 
 ## Corpora
 

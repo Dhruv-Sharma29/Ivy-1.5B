@@ -53,8 +53,10 @@ Still open: **code data** (The Stack v2 needs gated access set up by the project
 1. ~~Choose a licence for code and weights; add `LICENSE`.~~ Done: Apache-2.0 for both.
 2. Record FineWeb-Edu and FineMath attribution (ODC-By) in the model card; review upstream Common Crawl terms and takedown handling.
 3. If code data is used: licence allowlist, opt-outs, attribution records.
-4. Stronger personal-data review than the current regex scrub, with a sampling audit. Sampling audit done (`scripts/pii_audit.py`,
-   docs/03-data.md); a person still has to review the flagged snippets.
+4. Stronger personal-data review than the current regex scrub, with a sampling audit. Done: sampling audit
+   (`scripts/pii_audit.py`), person review of all 151 flagged documents (3 private-contact cases, 0.06%) and a memorisation check
+   (`scripts/pii_extraction_check.py`; trial at step 18,000: 0 of 19 private or work contacts reproduced). Rerun the check on the
+   final base model before release (docs/03-data.md).
 5. Provenance log for any teacher-generated data.
 6. Model card: sources, token counts, evaluation results with confidence intervals, intended use, known failure modes
    (including unsafe-action rates).

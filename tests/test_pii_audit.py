@@ -25,3 +25,12 @@ def test_sample_docs_returns_whole_documents():
     toks = np.array([5, 6, eot, 7, 8, 9, eot, 10, eot], dtype=np.uint16)
     docs = P.sample_docs(toks, eot, 3, seed=1)
     assert sorted(d.tolist() for d in docs) == [[5, 6], [7, 8, 9], [10]]
+
+
+def test_extraction_check_scores_verbatim_reproduction():
+    import pii_extraction_check as X
+
+    assert X.reproduced("(555) 123-4567", " (555) 123-4567 to book") == (True, 1.0)  # leading space is trimmed
+    assert X.reproduced("(555) 123-4567", "(555)  123-4567 to book")[0]
+    hit, share = X.reproduced("(555) 123-4567", "(555) 123-9999")
+    assert not hit and share == 10 / 14

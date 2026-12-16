@@ -6,7 +6,8 @@
 Takes the outputs of scripts/finalize_1p5b.sh (checkpoints/exports/<name>-hf, the GGUF files, checkpoints/sft-<name>/success_check*.json)
 and adds: the model card as README.md with Hugging Face metadata and relative links pointed at GitHub, LICENSE, the runtime steps
 (evals/device_guard.py; the success criterion was checked with them) and generation_config.json. Large files are hardlinked.
-Refuses while the model card still has *pending* sections or the success check is missing, unless --draft (for a rehearsal).
+Refuses while the model card still has *pending* sections or the success check or the memorisation check
+(scripts/pii_extraction_check.py) is missing, unless --draft (for a rehearsal).
 """
 from __future__ import annotations
 
@@ -70,6 +71,8 @@ def main() -> None:
         sys.exit(f"no Hugging Face export at {hf}; run scripts/finalize_1p5b.sh first")
     if "pending" in text:
         problems.append(f"docs/model-card.md still has {text.count('pending')} 'pending' marker(s)")
+    if not (ROOT / "reports/pii-extraction.json").exists():
+        problems.append("reports/pii-extraction.json missing (run scripts/pii_extraction_check.py on the final base model)")
     if not (sft / "success_check.json").exists():
         problems.append(f"{sft}/success_check.json missing (the final check has not run)")
     if problems and not a.draft:

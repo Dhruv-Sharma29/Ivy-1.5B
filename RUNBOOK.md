@@ -12,7 +12,7 @@ losses to match within ~0.005 and accuracies within a few items.
 ```bash
 python3.12 -m venv .venv
 .venv/bin/pip install --extra-index-url https://download.pytorch.org/whl/cu130 -r requirements.lock.txt
-PYTHONPATH=src .venv/bin/python -m pytest -q     # 118 tests, CPU only
+PYTHONPATH=src .venv/bin/python -m pytest -q     # 119 tests, CPU only
 ```
 
 Use this virtualenv for every step. An older system PyTorch build without support for the GPU architecture was measured 4–5×
@@ -45,6 +45,9 @@ while the upstream Hugging Face datasets are unchanged; the shard sha256 values 
 
 ```bash
 .venv/bin/python scripts/pii_audit.py --tokens data/tokens/mix-v2/train.bin --docs 5000 --out reports/pii-audit.json
+# after pretraining (GPU, minutes; needs checkpoints/pii-audit-labels.json from the person review); release refuses without it:
+PYTHONPATH=src python3 scripts/memguard.py --min-avail-gb 16 --log checkpoints/memguard-pii.log -- \
+  .venv/bin/python scripts/pii_extraction_check.py --ckpt checkpoints/ivy-1.5b-wsd-lr-3e-4/latest.pt --out reports/pii-extraction.json
 ```
 
 ## 3. Pretraining experiments
