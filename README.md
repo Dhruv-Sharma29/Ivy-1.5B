@@ -14,6 +14,13 @@ test sets, checked on the model plus its runtime steps (a device guard and argum
 (v7) reaches 85.3% / 2.3% and 82.5% / 3.1% on the two held-out development sets with them ([results](docs/07-results.md)); the final sets have not been scored. Open
 decisions, next experiments and the release checklist are in the [roadmap](docs/09-roadmap.md).
 
+**What happens next** ([charter](docs/00-charter.md), final evaluation decision, 2026-12-16). 1.5B pretraining runs the full
+schedule, 91,553 steps (6.0B tokens) including the final learning-rate decay, with no deadline; on 2026-12-16 it was at step
+19,262 with validation loss 2.824. When it finishes, each split's model is fine-tuned and must first pass a development gate
+(accuracy ≥ 82% and at most 8 unsafe actions on its own development set, with the runtime steps); a miss allows at most two
+improvement rounds on development data. Only then do the reserved final sets run, once. The weights are released either way:
+as meeting the criterion, or labelled "did not meet the criterion" with the numbers and 95% intervals.
+
 **126 tests, CPU only.** Exact commands for every reported number are in [`RUNBOOK.md`](RUNBOOK.md); the design record is in
 [`docs/`](docs/README.md).
 
