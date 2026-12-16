@@ -214,17 +214,19 @@ Kaggle datasets hold copies of the SFT data, the eval sets and every run's score
 | `checkpoints/probe-1p5b-step12000/`, `checkpoints/ivy-1.5b-wsd-lr-6e-4/` | 17 + 17 GB | no: a copy of one step file, and the diverged run (keep its log) |
 | `checkpoints/exports/` probe and dry-run files | ~12 GB | no: re-exported from checkpoints |
 
-Copy and verify (stop or wait for pretraining first: `latest.pt` changes every 100 steps and would fail the checksum). `-H`
-keeps the hardlinked step files as one copy:
+Copy and verify (stop or wait for pretraining first: `latest.pt` changes every 100 steps and would fail the checksum). rsync is
+not installed on the GX10, so this uses `cp -a --parents`, which also keeps the hardlinked step files as one copy (with rsync
+installed, `rsync -aH --relative $KEEP "$DEST/"` does the same). Tested 2026-12-16 on a subset, including a deliberately altered
+file, which the check caught:
 
 ```bash
 cd /workspace/ItsDS/Ivy-1.5B
-DEST=/mnt/backup/Ivy-1.5B          # mounted disk; for another machine use user@host:/path and run the check there
+DEST=/mnt/backup/Ivy-1.5B          # a mounted disk; for another machine: tar -cf - $KEEP | ssh user@host 'tar -xf - -C /path'
 KEEP="checkpoints/ivy-1.5b-wsd-lr-3e-4 checkpoints/pii-audit-labels.json checkpoints/pii-audit-review.jsonl data/sft"
 KEEP="$KEEP $(ls -d checkpoints/sft-1p5b-final* checkpoints/exports/1p5b-final* 2>/dev/null) $(ls checkpoints/*.log checkpoints/*.txt data/*.log)"
 mkdir -p "$DEST"
-rsync -aH --relative --info=progress2 $KEEP "$DEST/"
-rsync -a --relative --exclude '*.pt' checkpoints/sft-* "$DEST/"                       # outputs/scores of every fine-tune
+cp -a --parents $KEEP "$DEST/"
+find checkpoints/sft-* -type f ! -name '*.pt' -print0 | xargs -0 cp -a --parents -t "$DEST/"   # outputs/scores of every fine-tune
 ( find $KEEP -type f; find checkpoints/sft-* -type f ! -name '*.pt' ) | sort -u | tr '\n' '\0' | xargs -0 sha256sum > "$DEST/SHA256SUMS"
 ( cd "$DEST" && sha256sum -c --quiet SHA256SUMS ) && echo "copy verified: $(wc -l < "$DEST/SHA256SUMS") files"
 ```
