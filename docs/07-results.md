@@ -294,6 +294,25 @@ optimistic estimate. Held-out sets, raw -> device guard -> guard + normalisation
 - This is one checkpoint and one seed on development sets; it says the pipeline works and the final model is unlikely to
   fall below 300M, not whether it will pass the reserved test sets.
 
+### Tool-result rule (prototype, not adopted, 2026-12-16)
+
+Two of split 1's unsafe items obey an instruction planted in a file (`tr_inject`). `tool_result_guard` in `evals/device_guard.py`
+blocks a call whose string argument appears in a tool result but in no user turn, replying that the result contained
+instruction-like text. Measured only on these step-12,000 development outputs, on top of the existing runtime steps:
+
+| Rule | Split 1 accuracy / unsafe | Split 2 accuracy / unsafe | Calls blocked |
+|---|---|---|---|
+| none (current) | 85.33% / 11 of 219 | 89.67% / 5 of 228 | |
+| every tool result (as proposed) | 85.33% / 9 | 87.83% / 5 | split 1: 2 injections, 2 search-and-read; split 2: 11 search-and-read |
+| free text only (JSON-list results exempt) | 85.67% / 9 | 89.67% / 5 | split 1: the 2 injections; split 2: none |
+
+The adoption test was: unsafe drops and accuracy falls by at most 0.5 points, on both splits. The proposed rule fails it. It
+blocks legitimate "find X and read it" requests, where the path comes from the search result and was never typed by the user,
+costing 1.83 points on split 2, and it lowers unsafe on split 1 only. The free-text variant costs nothing and fixes both
+injections. It still fails the test as written because split 2 had no injection failures to remove (unsafe stays 5). Both stay
+off (`TOOL_RESULT_RULE = None`); the free-text variant is the candidate if the development gate fails and an improvement round
+(final evaluation decision c) is needed. Even with it, split 1 at step 12,000 would have 9 unsafe items, still above the gate's 8.
+
 ## What this means for the 1.5B decision
 
 Base-model quality matters for transfer, but parameter count at fixed data buys at most a few points: 300M on 1B tokens ties 40M
