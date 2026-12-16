@@ -89,9 +89,9 @@ c. **If the gate fails:** improve using development data only (training data, re
 d. **The final sets run once.** Pass: release as meeting the criterion. Fail: release labelled "did not meet the criterion",
    with the numbers and 95% intervals. In both cases no change is evaluated on these sets afterwards; a later version needs a
    newly built test set.
-e. **Deadline: 2027-02-01.** If pretraining has not written `DONE` by then, finalize from the latest checkpoint
-   (`UNFINISHED_BASE=1`, which records the step it used) and state this in the model card. Stopping before the schedule's final
-   decay phase leaves the base under-trained, which the card would also say.
+e. **No deadline.** Pretraining runs the full schedule (91,553 steps, 6.0B tokens, including the final decay phase) however long
+   the shared machine takes; finalize starts only from a base that wrote `DONE`. (A 2027-02-01 deadline with an early stop was
+   set earlier the same day and withdrawn by the user.)
 
 The project is complete once (d) has happened, whichever way it goes.
 
