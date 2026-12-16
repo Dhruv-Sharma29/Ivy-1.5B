@@ -158,3 +158,37 @@ kaggle kernels push -p kaggle                                                   
 The builder fails if any expected result file is missing. `--dir-mode zip` is required: without it the CLI skips the
 `runs/`, `reports/`, `evals/` and `sft/` folders. Datasets are created private with licence `unknown` until one is chosen.
 Locally, run the notebook with `IVY_DATA=kaggle/ivy-experiments jupyter execute kaggle/ivy_experiments.ipynb`.
+
+## 7. After a pod restart
+
+Nothing started by hand survives a restart: the pretraining launcher, the `after_pretrain_1p5b.sh` watcher and any monitor are
+gone. Checkpoints are written atomically every 100 steps (`latest.pt` is replaced, never half-written), so at most 100 steps
+are lost. First see what is still running and where things stand:
+
+```bash
+cd /workspace/ItsDS/Ivy-1.5B
+pgrep -af "pretrain_1p5b.sh|ivy_model.train|after_pretrain_1p5b.sh|finalize_1p5b.sh|memguard.py"   # empty after a restart
+grep -E "^step" checkpoints/ivy-1.5b-wsd-lr-3e-4.log | tail -1                                     # last logged step
+ls checkpoints/ivy-1.5b-wsd-lr-3e-4/DONE checkpoints/sft-1p5b-final/success_check.json 2>&1         # finished? final check ran?
+grep MemAvailable /proc/meminfo; nvidia-smi --query-compute-apps=pid,used_memory --format=csv
+```
+
+Then, depending on the state:
+
+| State | Do |
+|---|---|
+| no `DONE` | relaunch the launcher, then the watcher (both commands below, in this order) |
+| `DONE`, no `success_check.json` | relaunch the watcher only: it sees `DONE` and starts `finalize_1p5b.sh` (fine-tuning restarts from the base) |
+| `success_check.json` exists | nothing to relaunch; the final sets have run |
+| `outputs_final_heldout*.jsonl` exist but no `success_check.json` | stop: the final sets ran partly. finalize refuses to rerun them; score what exists with `check_success.py` and record it |
+
+```bash
+# 1) pretraining launcher: resumes from checkpoints/ivy-1.5b-wsd-lr-3e-4/latest.pt (--resume), waits for >= 30 GB free, runs
+#    training under the memory guard; output is APPENDED to the run's log (do not use > here, it would erase the history)
+PYTHONPATH=src setsid nohup sh scripts/pretrain_1p5b.sh >> checkpoints/ivy-1.5b-wsd-lr-3e-4.log 2>&1 < /dev/null &
+# 2) watcher, after the launcher is up (it exits at once if it finds no launcher and no DONE)
+sleep 30; pgrep -f scripts/pretrain_1p5b.sh > /dev/null && \
+  setsid nohup sh scripts/after_pretrain_1p5b.sh >> checkpoints/after-pretrain-1p5b.log 2>&1 < /dev/null &
+# check: the log shows "resumed at step N" and new step lines within ~15 min; the watcher log shows "=== waiting for"
+grep -a "resumed at step" checkpoints/ivy-1.5b-wsd-lr-3e-4.log | tail -1; tail -2 checkpoints/after-pretrain-1p5b.log
+```
