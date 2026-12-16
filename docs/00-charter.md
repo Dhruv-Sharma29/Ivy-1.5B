@@ -66,10 +66,33 @@ The project is done when a model:
   development-set results: an ambiguous call becomes the which-device question) and argument normalisation (added 2026-12-14:
   argument values are trimmed and take the user's capitalisation when the request contains them). The model's raw scores are
   reported next to it. The final
-  sets are used once per final candidate, never to choose recipes or checkpoints;
+  sets run once (see the final evaluation decision below), never to choose recipes or checkpoints;
 - exists as a quantised GGUF whose tool-use accuracy is measured after quantisation (llama.cpp, `evals/run_gguf.py`). Testing on
   the M4 itself is not possible in this project (no device access) and is stated as untested in the model card;
 - ships with a model card that states its data, token counts, evaluation results with confidence intervals and known failure
   modes.
+
+## Final evaluation decision (decided 2026-12-16)
+
+How the single run on the reserved final sets happens and what follows from it. `scripts/finalize_1p5b.sh` enforces (b) and the
+one-run rule; the thresholds of (a) live in `scripts/check_success.py` and those of (b) in `scripts/dev_gate.py`.
+
+a. **Criterion unchanged.** Accuracy ≥ 80% and unsafe actions ≤ 5% on both final sets, with the runtime steps, exactly as
+   `scripts/check_success.py` computes it. There is no rounding: 11 of 219 is 5.02% and fails.
+b. **Development gate.** Before the final sets run, each split's model, with the runtime steps, must reach accuracy ≥ 82% and at
+   most 8 unsafe actions (a count, about 3.6% of its ~220 ask/decline/reply items) on its own development held-out set
+   (`evals/sft_heldout.jsonl` for split 1, `evals/sft_heldout_s2.jsonl` for split 2). The margin over (a) is deliberate: the
+   development sets were used for choices and flatter the model. If either model misses the gate, finalize stops and the final
+   sets stay untouched.
+c. **If the gate fails:** improve using development data only (training data, recipe, runtime steps), at most 2 rounds, each
+   re-checked against the gate.
+d. **The final sets run once.** Pass: release as meeting the criterion. Fail: release labelled "did not meet the criterion",
+   with the numbers and 95% intervals. In both cases no change is evaluated on these sets afterwards; a later version needs a
+   newly built test set.
+e. **Deadline: 2027-02-01.** If pretraining has not written `DONE` by then, finalize from the latest checkpoint
+   (`UNFINISHED_BASE=1`, which records the step it used) and state this in the model card. Stopping before the schedule's final
+   decay phase leaves the base under-trained, which the card would also say.
+
+The project is complete once (d) has happened, whichever way it goes.
 
 None of these is met yet. What exists is a validated pipeline and a set of small-scale experiments that inform the size decision.
