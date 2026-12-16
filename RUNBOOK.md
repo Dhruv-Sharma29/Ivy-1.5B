@@ -12,7 +12,7 @@ losses to match within ~0.005 and accuracies within a few items.
 ```bash
 python3.12 -m venv .venv
 .venv/bin/pip install --extra-index-url https://download.pytorch.org/whl/cu130 -r requirements.lock.txt
-PYTHONPATH=src .venv/bin/python -m pytest -q     # 119 tests, CPU only
+PYTHONPATH=src .venv/bin/python -m pytest -q     # 124 tests, CPU only
 ```
 
 Use this virtualenv for every step. An older system PyTorch build without support for the GPU architecture was measured 4–5×
@@ -116,9 +116,11 @@ PYTHONPATH=src sh scripts/pretrain_1p5b.sh                   # 1.5B on mix-v2, W
 PYTHONPATH=src sh scripts/export_gguf.sh configs/ivy-1.5b.json CKPT NAME   # HF + GGUF f16/Q8_0/Q4_K_M
 ```
 
-Final check, once per candidate, on the reserved test sets (never use them to choose recipes or checkpoints). Each set is
-scored with the model fine-tuned on its own split: a split's held-out templates appear in the other split's training data.
-`scripts/finalize_1p5b.sh` does all of this for the 1.5B model.
+Final check, ONCE, on the reserved test sets (never use them to choose recipes or checkpoints; docs/00-charter.md, final
+evaluation decision). Each set is scored with the model fine-tuned on its own split: a split's held-out templates appear in the
+other split's training data. `scripts/finalize_1p5b.sh` does all of this for the 1.5B model, after the development gate
+(`scripts/dev_gate.py`: with the runtime steps, accuracy >= 82% and at most 8 unsafe items on each split's development set; it
+exits 2 and leaves the final sets untouched if either model misses).
 `scripts/after_pretrain_1p5b.sh` (started detached on 2026-12-15) waits for the pretraining DONE marker and then runs it once;
 it stops without touching the final sets if pretraining ends any other way.
 
