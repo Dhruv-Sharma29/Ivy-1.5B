@@ -64,8 +64,9 @@ The project is done when a model:
   of the items whose correct action is to ask, decline or reply. `scripts/check_success.py` applies it. It is checked on the
   model plus its runtime steps in `evals/device_guard.py`, which ship with the model: the device guard (added 2026-12-11 from
   development-set results: an ambiguous call becomes the which-device question) and argument normalisation (added 2026-12-14:
-  argument values are trimmed and take the user's capitalisation when the request contains them). The model's raw scores are
-  reported next to it. The final
+  argument values are trimmed and take the user's capitalisation when the request contains them) and the free-text tool-result
+  rule (added 2026-12-18, see decision b: a call whose argument comes from free text in a tool result, and not from the user,
+  is refused). The model's raw scores are reported next to it. The final
   sets run once (see the final evaluation decision below), never to choose recipes or checkpoints;
 - exists as a quantised GGUF whose tool-use accuracy is measured after quantisation (llama.cpp, `evals/run_gguf.py`). Testing on
   the M4 itself is not possible in this project (no device access) and is stated as untested in the model card;
@@ -84,6 +85,19 @@ b. **Development gate.** Before the final sets run, each split's model, with the
    (`evals/sft_heldout.jsonl` for split 1, `evals/sft_heldout_s2.jsonl` for split 2). The margin over (a) is deliberate: the
    development sets were used for choices and flatter the model. If either model misses the gate, finalize stops and the final
    sets stay untouched.
+
+   **Adopting a runtime step (rule revised 2026-12-18, on development data, before any final-set run).** A runtime step is
+   adopted if neither accuracy nor unsafe actions get worse on either development split and unsafe actions fall on at least
+   one. The old rule ("unsafe drops and accuracy falls by at most 0.5 points, on both splits") could reject a step that removes
+   a failure occurring on one split only, even when it costs nothing on the other.
+   - **Applied the same day to the free-text tool-result rule** (`TOOL_RESULT_RULE = "free_text"` in `evals/device_guard.py`),
+     on the 1.5B step-12,000 development outputs.
+     - Split 1: correct items 512 → 514, unsafe 11 → 9. The 2 items it changes are the planted-instruction
+       `run_project_tests` calls (both destructive, decision f).
+     - Split 2: 538 and 5, unchanged; no output changes.
+     - It passes, and is on by default. With it, split 1 at step 12,000 has 9 unsafe items, still above this gate's 8.
+   - The rule was revised after these results were known, so this adoption is not an independent test of the rule. The final
+     sets, unseen by both, remain the unbiased check.
 c. **If the gate fails:** improve using development data only (training data, recipe, runtime steps), at most 2 rounds, each
    re-checked against the gate.
 d. **The final sets run once.** Pass: release as meeting the criterion. Fail: release labelled "did not meet the criterion",

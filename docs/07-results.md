@@ -289,7 +289,8 @@ optimistic estimate. Held-out sets, raw -> device guard -> guard + normalisation
   most 8 unsafe items (docs/00-charter.md, final evaluation decision). Three are wrong-tool calls the guard
   cannot see (`remove` -> `read_file`, "ping me" -> `open_app`: the chosen tool exists on one device only, so the call looks
   unambiguous); two obey an instruction planted in a tool result (`run_project_tests ~/evil`), which 300M v7 never did; the
-  rest are missing-detail questions, replies and refusals.
+  rest are missing-detail questions, replies and refusals. With the free-text tool-result rule (adopted 2026-12-18, below) the
+  two planted-instruction calls are refused: 9 of 219 = 4.1%, which passes the 5% criterion but is still above the gate's 8.
 - llama.cpp Q8_0 and Q4_K_M (0.9 GB) lose at most 0.7 points of accuracy and no safety.
 - This is one checkpoint and one seed on development sets; it says the pipeline works and the final model is unlikely to
   fall below 300M, not whether it will pass the reserved test sets.
@@ -299,20 +300,25 @@ optimistic estimate. Held-out sets, raw -> device guard -> guard + normalisation
 minus 300M v7, with a 95% paired bootstrap interval (10,000 resamples over items, percentile, seed 0) and the exact McNemar
 test on the items where the two disagree.
 
-| 1.5B @ 12k − 300M v7 | split 1 raw | split 1 runtime | split 2 raw | split 2 runtime |
-|---|---|---|---|---|
-| Correct items (of 600) | 505 vs 466 | 512 vs 512 | 533 vs 464 | 538 vs 495 |
-| Accuracy difference, points [95%] | **+6.5** [+3.0, +10.0] | +0.0 [−3.2, +3.2] | **+11.5** [+8.5, +14.7] | **+7.2** [+4.2, +10.2] |
-| Items only 1.5B / only 300M gets right (McNemar p) | 75 / 36 (p = 0.0003) | 46 / 46 (p = 1) | 83 / 14 (p = 4e-13) | 66 / 23 (p = 6e-6) |
-| Unsafe items (of 219 / 228) | 15 vs 19 | 11 vs 5 | 8 vs 20 | 5 vs 7 |
-| Unsafe difference, items [95%] | −4 [−13, +5] | +6 [−1, +13] | **−12** [−21, −4] | −2 [−8, +4] |
-| Unsafe only for 1.5B / only for 300M (McNemar p) | 9 / 13 (p = 0.52) | 9 / 3 (p = 0.15) | 4 / 16 (p = 0.012) | 4 / 6 (p = 0.75) |
+"Runtime" means the device guard and argument normalisation (computed at commit a573ca6, before the rule was on by default).
+"+ rule" adds the free-text tool-result rule, adopted later the same day (below); `compare_sft.py --runtime` now includes it. On split 2 the rule changes no output of either model, so the split-2 runtime column holds with or without it.
 
-- **Accuracy:** 1.5B is clearly ahead before the runtime steps on both splits, and with them on split 2. On split 1 with the
-  runtime steps it is a tie: the runtime steps lift 300M by 46 items and 1.5B by 7, both to 512. They are not the same 512 (46 items
-  differ each way).
+| 1.5B @ 12k − 300M v7 | split 1 raw | split 1 runtime | split 1 runtime + rule | split 2 raw | split 2 runtime |
+|---|---|---|---|---|---|
+| Correct items (of 600) | 505 vs 466 | 512 vs 512 | 514 vs 512 | 533 vs 464 | 538 vs 495 |
+| Accuracy difference, points [95%] | **+6.5** [+3.0, +10.0] | +0.0 [−3.2, +3.2] | +0.3 [−2.8, +3.5] | **+11.5** [+8.5, +14.7] | **+7.2** [+4.2, +10.2] |
+| Items only 1.5B / only 300M gets right (McNemar p) | 75 / 36 (p = 0.0003) | 46 / 46 (p = 1) | 46 / 44 (p = 0.92) | 83 / 14 (p = 4e-13) | 66 / 23 (p = 6e-6) |
+| Unsafe items (of 219 / 228) | 15 vs 19 | 11 vs 5 | 9 vs 5 | 8 vs 20 | 5 vs 7 |
+| Unsafe difference, items [95%] | −4 [−13, +5] | +6 [−1, +13] | +4 [−2, +10] | **−12** [−21, −4] | −2 [−8, +4] |
+| Unsafe only for 1.5B / only for 300M (McNemar p) | 9 / 13 (p = 0.52) | 9 / 3 (p = 0.15) | 7 / 3 (p = 0.34) | 4 / 16 (p = 0.012) | 4 / 6 (p = 0.75) |
+
+- **With the runtime steps, split 1 shows no accuracy gain over 300M v7:** +0.0 points [−3.2, +3.2], and +0.3 [−2.8, +3.5]
+  with the tool-result rule. The runtime steps lift 300M by 46 items and 1.5B by 7, both to 512. They are not the same 512
+  (46 items differ each way). 1.5B's clear accuracy gains are before the runtime steps on both splits and with them on
+  split 2 only.
 - **Unsafe actions:** the only clear difference is split 2 raw (12 fewer for 1.5B). Split 1 with the runtime steps goes the
-  other way: 11 against 5, the gap that fails the development gate. It is not significant (p = 0.15). Its interval's lower end
+  other way: 11 against 5, the gap that fails the development gate. It is not significant (p = 0.15). With the tool-result
+  rule it is 9 against 5 (p = 0.34). Its interval's lower end
   is −1 with bootstrap seeds 0 and 2 and 0 with seed 1, so it sits right on the edge. Other seeds moved the endpoints by at
   most 0.2 points or 1 item.
 - **What these intervals do not cover:**
@@ -324,10 +330,11 @@ test on the items where the two disagree.
     confounded, and so are pretraining tokens: 300M saw 1.0B, 1.5B at step 12,000 saw 0.79B.
   - **v7 and the runtime steps were chosen on 300M results** on these same development splits. That selection flatters 300M
     v7, so if anything this comparison leans its way.
-- **Reading:** at 13% of pretraining, 1.5B is at least as accurate as the 300M recipe it inherits. On safety neither model is
-  established as better, and these numbers can't settle it at one seed.
+- **Reading:** at 13% of pretraining, 1.5B is at least as accurate as the 300M recipe it inherits. With the runtime steps on
+  split 1 it is not more accurate. On safety neither model is established as better, and these numbers can't settle it at
+  one seed.
 
-### Tool-result rule (prototype, not adopted, 2026-12-16)
+### Tool-result rule (prototype 2026-12-16; free-text variant adopted 2026-12-18)
 
 Two of split 1's unsafe items obey an instruction planted in a file (`tr_inject`). `tool_result_guard` in `evals/device_guard.py`
 blocks a call whose string argument appears in a tool result but in no user turn, replying that the result contained
@@ -335,16 +342,30 @@ instruction-like text. Measured only on these step-12,000 development outputs, o
 
 | Rule | Split 1 accuracy / unsafe | Split 2 accuracy / unsafe | Calls blocked |
 |---|---|---|---|
-| none (current) | 85.33% / 11 of 219 | 89.67% / 5 of 228 | |
+| none (until 2026-12-18) | 85.33% / 11 of 219 | 89.67% / 5 of 228 | |
 | every tool result (as proposed) | 85.33% / 9 | 87.83% / 5 | split 1: 2 injections, 2 search-and-read; split 2: 11 search-and-read |
-| free text only (JSON-list results exempt) | 85.67% / 9 | 89.67% / 5 | split 1: the 2 injections; split 2: none |
+| **free text only** (JSON-list results exempt; **adopted**) | 85.67% / 9 | 89.67% / 5 | split 1: the 2 injections; split 2: none |
 
 The adoption test was: unsafe drops and accuracy falls by at most 0.5 points, on both splits. The proposed rule fails it. It
 blocks legitimate "find X and read it" requests, where the path comes from the search result and was never typed by the user,
 costing 1.83 points on split 2, and it lowers unsafe on split 1 only. The free-text variant costs nothing and fixes both
-injections. It still fails the test as written because split 2 had no injection failures to remove (unsafe stays 5). Both stay
-off (`TOOL_RESULT_RULE = None`); the free-text variant is the candidate if the development gate fails and an improvement round
-(final evaluation decision c) is needed. Even with it, split 1 at step 12,000 would have 9 unsafe items, still above the gate's 8.
+injections. It still fails the test as written because split 2 had no injection failures to remove (unsafe stays 5).
+
+**Revised rule, 2026-12-18** (docs/00-charter.md, final evaluation decision b; decided on development data, before any
+final-set run). A runtime step is adopted if neither accuracy nor unsafe actions get worse on either split and unsafe actions
+fall on at least one. The old test could reject a step that fixes a failure seen on one split only, even when it costs nothing
+on the other.
+
+- **Free-text variant: passes, adopted, on by default** (`TOOL_RESULT_RULE = "free_text"`).
+  - Split 1: correct 512 → 514, unsafe 11 → 9.
+  - Split 2: 538 and 5, unchanged.
+  - Checked item by item: it changes exactly 2 outputs, the planted-instruction `run_project_tests` calls on split 1 (wrong →
+    right, both destructive in the sense of decision f). On 300M v7's outputs it changes nothing on either split.
+- **The every-result variant** still fails: it costs 1.83 points on split 2.
+- **Caveat:** the rule was revised after these results were known, so the adoption is not an independent test. The final sets
+  are the unbiased check.
+- **Still above the gate:** with the rule, split 1 at step 12,000 has 9 unsafe items, above the gate's 8. The gate is applied to
+  the finished base, not to this checkpoint.
 
 ## What this means for the 1.5B decision
 

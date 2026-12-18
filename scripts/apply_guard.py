@@ -1,4 +1,5 @@
-"""Apply the runtime steps (evals/device_guard.py: device guard, then argument normalisation) to a model-outputs file, writing
+"""Apply the runtime steps (evals/device_guard.py: tool-result rule "free_text" from 2026-12-18, device guard, then argument
+normalisation) to a model-outputs file, writing
 the outputs the app would act on.
 
     python3 scripts/apply_guard.py --scenarios evals/sft_heldout.jsonl --outputs OUT.jsonl --out OUT_guarded.jsonl

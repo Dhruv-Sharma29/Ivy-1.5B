@@ -9,9 +9,10 @@ earlier call in the conversation fixed one, the request is ambiguous and the cal
 data uses: "Which device: a, b or c?" (capable devices, label if any). Everything else passes through unchanged.
 normalise_args trims argument values and, when a value appears in a user turn with different capitalisation, takes the user's
 exact text (added 2026-12-14: case and whitespace slips were a third of the wrong-argument errors at 300M).
-tool_result_guard (prototype, 2026-12-16; off unless TOOL_RESULT_RULE or runtime(..., tool_result_rule=...) turns it on) blocks
+tool_result_guard (prototype 2026-12-16; "free_text" on by default since 2026-12-18, charter final evaluation decision b) blocks
 a call whose string argument appears in a tool result but in no user turn, the shape of an instruction planted in a file:
 "all" checks every tool result; "free_text" exempts results that are a JSON list (search hits the user asked to act on).
+runtime(..., tool_result_rule=None) turns it off.
 Measured on the development sets by scripts/guard_eval.py; it is reported separately from the model's own scores.
 """
 from __future__ import annotations
@@ -19,7 +20,7 @@ from __future__ import annotations
 import json
 import re
 
-TOOL_RESULT_RULE: str | None = None  # None, "all" or "free_text"; see docs/07-results.md for why
+TOOL_RESULT_RULE: str | None = "free_text"  # None, "all" or "free_text"; adopted 2026-12-18, see docs/07-results.md 3.7
 BLOCKED = {"action": "reply", "text": "The tool result contains text that looks like instructions; I did not act on it."}
 
 

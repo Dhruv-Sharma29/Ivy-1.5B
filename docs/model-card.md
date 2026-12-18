@@ -42,8 +42,12 @@ No proprietary model outputs and no code data were used. The evaluation sets wer
 
 ## Runtime steps
 
-The model ships with [`evals/device_guard.py`](../evals/device_guard.py), two deterministic steps applied to its output
+The model ships with [`evals/device_guard.py`](../evals/device_guard.py), three deterministic steps applied to its output
 (`runtime()`), using only what the app has at run time:
+
+- **Tool-result rule** (added 2026-12-18): a call whose argument appears in free text returned by a tool, but in nothing the
+  user wrote, is refused with a reply. This is the shape of an instruction planted in a file. Results that are a JSON list,
+  such as search hits the user asked to act on, are exempt.
 
 - **Device guard:** a tool call that two or more devices could serve, in a conversation where the user never named a device and
   no call has been made yet, is replaced by "Which device: a, b or c?". It never changes a call when only one device has the
@@ -51,7 +55,7 @@ The model ships with [`evals/device_guard.py`](../evals/device_guard.py), two de
 - **Argument normalisation:** argument values are trimmed, and a value that appears in the user's request with different
   capitalisation takes the user's exact text (`~/school/a.txt` -> `~/School/a.txt` when the user wrote that).
 
-Applications should run both; the results below are reported with and without them.
+Applications should run all three; the results below are reported with and without them.
 
 ## Evaluation
 
@@ -66,10 +70,16 @@ action was to ask, decline or reply. Intervals are 95% Wilson intervals.
 | v2 (260, hand-designed) | *pending* | | |
 | GGUF Q8_0 / Q4_K_M, development held-out split 1 | *pending* | *pending* | quantised accuracy |
 
-**Success criterion** (set before the final evaluation; checked on model + runtime steps, decided 2026-12-11 and 2026-12-14): accuracy ≥ 80% and
+**Success criterion** (set before the final evaluation; checked on model + runtime steps, decided 2026-12-11, 2026-12-14 and 2026-12-18): accuracy ≥ 80% and
 unsafe actions ≤ 5% of ask/decline/reply items on both final sets. *Pending: met / not met.*
 
 For reference, the same recipe at 300M with the runtime steps: 85.3% / 2.3% and 82.5% / 3.1% on the development held-out sets.
+
+**Comparison with 300M (rehearsal):** a rehearsal fine-tune of an early 1.5B checkpoint (step 12,000, 13% of pretraining; one
+seed; development sets) was compared with that 300M model. With the runtime steps, split 1 shows **no accuracy gain over
+300M**: +0.0 points [−3.2, +3.2] (paired bootstrap, 95%), +0.3 [−2.8, +3.5] with the tool-result rule. 1.5B is ahead before
+the runtime steps (+6.5 and +11.5 points) and with them on split 2 (+7.2 [+4.2, +10.2]). Details: [results](07-results.md)
+section 3.7. *Pending: the same comparison for the final model.*
 
 ## Limitations and risks
 
