@@ -100,7 +100,7 @@ def save_checkpoint(path: str | Path, model, opt, step: int, tokens_seen: int, c
 
 
 def load_checkpoint(path: str | Path, model, opt, cfg: ModelConfig) -> tuple[int, int]:
-    ck = torch.load(path, map_location="cpu", weights_only=False)
+    ck = torch.load(path, map_location="cpu", mmap=True, weights_only=False)  # mmap: no 17.5 GB resident copy on resume
     if ck["cfg_digest"] != cfg.digest():
         raise ValueError("checkpoint was produced by a different model config")
     model.load_state_dict(ck["model"])
