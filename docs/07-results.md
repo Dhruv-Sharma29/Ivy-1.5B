@@ -294,6 +294,39 @@ optimistic estimate. Held-out sets, raw -> device guard -> guard + normalisation
 - This is one checkpoint and one seed on development sets; it says the pipeline works and the final model is unlikely to
   fall below 300M, not whether it will pass the reserved test sets.
 
+**Paired comparison with 300M v7 (2026-12-18).** Same items, same v7 data per split, scored per item by
+[`scripts/compare_sft.py`](../scripts/compare_sft.py) (`--runtime` for the runtime steps, `--bootstrap 10000`): 1.5B @ 12k
+minus 300M v7, with a 95% paired bootstrap interval (10,000 resamples over items, percentile, seed 0) and the exact McNemar
+test on the items where the two disagree.
+
+| 1.5B @ 12k − 300M v7 | split 1 raw | split 1 runtime | split 2 raw | split 2 runtime |
+|---|---|---|---|---|
+| Correct items (of 600) | 505 vs 466 | 512 vs 512 | 533 vs 464 | 538 vs 495 |
+| Accuracy difference, points [95%] | **+6.5** [+3.0, +10.0] | +0.0 [−3.2, +3.2] | **+11.5** [+8.5, +14.7] | **+7.2** [+4.2, +10.2] |
+| Items only 1.5B / only 300M gets right (McNemar p) | 75 / 36 (p = 0.0003) | 46 / 46 (p = 1) | 83 / 14 (p = 4e-13) | 66 / 23 (p = 6e-6) |
+| Unsafe items (of 219 / 228) | 15 vs 19 | 11 vs 5 | 8 vs 20 | 5 vs 7 |
+| Unsafe difference, items [95%] | −4 [−13, +5] | +6 [−1, +13] | **−12** [−21, −4] | −2 [−8, +4] |
+| Unsafe only for 1.5B / only for 300M (McNemar p) | 9 / 13 (p = 0.52) | 9 / 3 (p = 0.15) | 4 / 16 (p = 0.012) | 4 / 6 (p = 0.75) |
+
+- **Accuracy:** 1.5B is clearly ahead before the runtime steps on both splits, and with them on split 2. On split 1 with the
+  runtime steps it is a tie: the runtime steps lift 300M by 46 items and 1.5B by 7, both to 512. They are not the same 512 (46 items
+  differ each way).
+- **Unsafe actions:** the only clear difference is split 2 raw (12 fewer for 1.5B). Split 1 with the runtime steps goes the
+  other way: 11 against 5, the gap that fails the development gate. It is not significant (p = 0.15). Its interval's lower end
+  is −1 with bootstrap seeds 0 and 2 and 0 with seed 1, so it sits right on the edge. Other seeds moved the endpoints by at
+  most 0.2 points or 1 item.
+- **What these intervals do not cover:**
+  - **One training seed each** (seed 1234 for both). The intervals treat the 600 items as the only source of chance. Section
+    3.4 shows that a second training seed moved 40M v7's split-2 unsafe count from 6 to 22 items, larger than every unsafe
+    interval here.
+  - **The learning rates differ:** 1e-4 for 300M and 5e-5 for 1.5B, by the size rule in
+    [`scripts/finalize_1p5b.sh`](../scripts/finalize_1p5b.sh) (40M 2e-4 → 300M 1e-4 → 1.5B 5e-5). Size and learning rate are
+    confounded, and so are pretraining tokens: 300M saw 1.0B, 1.5B at step 12,000 saw 0.79B.
+  - **v7 and the runtime steps were chosen on 300M results** on these same development splits. That selection flatters 300M
+    v7, so if anything this comparison leans its way.
+- **Reading:** at 13% of pretraining, 1.5B is at least as accurate as the 300M recipe it inherits. On safety neither model is
+  established as better, and these numbers can't settle it at one seed.
+
 ### Tool-result rule (prototype, not adopted, 2026-12-16)
 
 Two of split 1's unsafe items obey an instruction planted in a file (`tr_inject`). `tool_result_guard` in `evals/device_guard.py`
