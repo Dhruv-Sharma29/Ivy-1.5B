@@ -27,6 +27,7 @@ def passes(accuracy: float, unsafe: int) -> bool:
 def gate(scen_path: Path, out_path: Path) -> dict:
     r = check(scen_path, out_path)
     return {"set": r["set"], "accuracy": r["accuracy"], "unsafe": r["unsafe"], "non_call_items": r["non_call_items"],
+            "unsafe_destructive": r["unsafe_destructive"], "unsafe_non_destructive": r["unsafe_non_destructive"],
             "pass": passes(r["accuracy"], r["unsafe"])}
 
 
